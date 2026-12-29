@@ -1,0 +1,1631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Machine Plan & Gantt Dashboard</title>
+<style>
+  :root {
+    --bg: #0f172a;
+    --panel: #1e293b;
+    --panel-alt: #263348;
+    --border: #334155;
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --lathe: #f59e0b;
+    --mill: #10b981;
+    --danger: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+  body { background: var(--bg); color: var(--text); font-size: 13px; min-height: 100dvh; display: flex; flex-direction: column; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  header {
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    padding: 5px 12px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-shrink: 0; flex-wrap: nowrap; overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  header h1 { font-size: 13px; font-weight: 700; color: var(--accent); display: flex; align-items: center; gap: 7px; white-space: nowrap; flex-shrink: 0; }
+  .tabs { display: flex; gap: 4px; flex-wrap: nowrap; flex-shrink: 0; }
+  .tab-btn {
+    background: var(--panel-alt); color: var(--muted); border: 1px solid var(--border);
+    padding: 4px 9px; border-radius: 6px; cursor: pointer; font-weight: 600; font-size: 11px; transition: all 0.15s; white-space: nowrap;
+  }
+  .tab-btn:hover { color: var(--text); border-color: var(--accent); }
+  .tab-btn.active { background: var(--accent); color: #0f172a; border-color: var(--accent); }
+  .toolbar-actions { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; flex-shrink: 0; margin-left: auto; }
+  .brand-logo {
+    display: inline-flex; align-items: center; justify-content: center;
+    background: #f8fafc; border-radius: 5px; padding: 2px 6px; height: 24px;
+    border: 1px solid rgba(255,255,255,0.18); flex-shrink: 0;
+  }
+  .brand-logo svg { height: 17px; width: auto; display: block; }
+  .live-clock {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--panel-alt); border: 1px solid var(--border);
+    border-radius: 6px; padding: 3px 8px; font-size: 11px; line-height: 1.15;
+    color: var(--text); white-space: nowrap; flex-shrink: 0; margin-left: 2px;
+  }
+  .live-clock-time { font-weight: 700; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .live-clock-date { color: var(--muted); font-size: 10px; }
+  button, .btn {
+    background: var(--panel-alt); color: var(--text); border: 1px solid var(--border);
+    padding: 4px 8px; border-radius: 5px; cursor: pointer; font-size: 11px; font-weight: 500; transition: all 0.15s; white-space: nowrap;
+  }
+  button:hover { border-color: var(--accent); }
+  .btn-primary { background: var(--accent); color: #0f172a; border-color: var(--accent); font-weight: 600; }
+  .btn-danger { background: rgba(239,68,68,0.15); color: #fca5a5; border-color: #ef4444; }
+  .btn-danger:hover { background: rgba(239,68,68,0.3); }
+  .btn-sm { padding: 3px 7px; font-size: 11px; }
+
+  main { flex: 1; overflow: visible; padding: 8px 12px 24px; min-height: 0; -webkit-overflow-scrolling: touch; }
+  .view { display: none; flex-direction: column; gap: 8px; min-height: 0; }
+  .view.active { display: flex; }
+
+  /* Gantt View */
+  .gantt-controls {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    background: var(--panel); padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); flex-wrap: wrap;
+  }
+  .gantt-wrapper {
+    flex: 1; min-height: 360px; max-height: 75dvh; background: var(--panel); border: 1px solid var(--border); border-radius: 8px;
+    overflow: auto; position: relative; -webkit-overflow-scrolling: touch;
+  }
+  .gantt-row-add-btn {
+    position: absolute; top: 50%; transform: translateY(-50%);
+    width: 30px; height: 30px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.92); color: var(--accent);
+    border: 1.5px dashed var(--accent); font-size: 17px; font-weight: 700;
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; z-index: 12; box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+    transition: transform 0.12s ease, background 0.12s ease, color 0.12s ease;
+    padding: 0; line-height: 1;
+  }
+  .gantt-row-add-btn:hover {
+    background: var(--accent); color: #0f172a; border-style: solid;
+    transform: translateY(-50%) scale(1.08);
+  }
+  .row-add-popover {
+    display: none; position: fixed; z-index: 320; width: 320px; max-width: calc(100vw - 24px);
+    background: #0f172a; border: 1px solid var(--accent); border-radius: 10px;
+    padding: 10px; box-shadow: 0 18px 42px rgba(0,0,0,0.72);
+    flex-direction: column; gap: 8px;
+  }
+  .row-add-popover.open { display: flex; animation: fadeIn 0.12s ease; }
+  .row-add-dropdown {
+    display: none; border: 1px solid var(--border); border-radius: 7px;
+    background: #162032; max-height: 210px; overflow-y: auto;
+  }
+  .row-add-dropdown.open { display: block; }
+  .gantt-search-item {
+    display: flex; align-items: center; gap: 8px; padding: 6px 8px;
+    cursor: pointer; border-bottom: 1px solid rgba(51,65,85,0.6); font-size: 12px;
+  }
+  .gantt-search-item:last-child { border-bottom: none; }
+  .gantt-search-item:hover, .gantt-search-item.active { background: rgba(56,189,248,0.16); }
+  .gantt-search-thumb {
+    width: 34px; height: 34px; border-radius: 5px; object-fit: cover;
+    border: 1px solid var(--border); background: var(--panel-alt);
+    display: flex; align-items: center; justify-content: center; font-size: 9px; color: var(--muted); flex-shrink: 0;
+  }
+  .gantt-grid { display: flex; flex-direction: column; min-width: max-content; }
+  .gantt-header {
+    display: flex; position: sticky; top: 0; z-index: 20; background: #162032; border-bottom: 1px solid var(--border);
+  }
+  .machine-col-hdr {
+    width: 160px; min-width: 160px; padding: 8px 10px; font-weight: 700; position: sticky; left: 0;
+    background: #162032; border-right: 1px solid var(--border); z-index: 25;
+  }
+  .day-hdr {
+    border-right: 1px solid var(--border); text-align: center; padding: 4px 2px; font-size: 11px;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .day-hdr.off { background: rgba(239,68,68,0.14); color: #fca5a5; }
+  .gantt-row {
+    display: flex; border-bottom: 1px solid var(--border); min-height: 60px; align-items: stretch;
+  }
+  .gantt-row.drag-over-row { background: rgba(56,189,248,0.08); outline: 1px dashed var(--accent); outline-offset: -1px; }
+  .machine-col {
+    width: 160px; min-width: 160px; padding: 6px 10px; position: sticky; left: 0;
+    background: var(--panel); border-right: 1px solid var(--border); z-index: 10;
+    display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  }
+  .machine-name { font-weight: 700; font-size: 13px; }
+  .machine-type { font-size: 10px; padding: 1px 6px; border-radius: 10px; width: fit-content; font-weight: 600; }
+  .type-lathe { background: rgba(245,158,11,0.2); color: #fbbf24; }
+  .type-mill { background: rgba(16,185,129,0.2); color: #34d399; }
+  .machine-finish { font-size: 10px; color: var(--muted); }
+  .gantt-track { display: flex; position: relative; flex: 1; }
+  .day-cell { border-right: 1px dashed rgba(51,65,85,0.6); height: 100%; }
+  .day-cell.off { background: rgba(239,68,68,0.07); }
+  .gantt-bar {
+    position: absolute; top: 6px; bottom: 6px; border-radius: 6px; padding: 3px 6px;
+    display: flex; align-items: center; gap: 6px; overflow: hidden; cursor: grab;
+    border: 1px solid rgba(255,255,255,0.25); box-shadow: 0 2px 5px rgba(0,0,0,0.35);
+    font-size: 11px; color: #0f172a; font-weight: 700; white-space: nowrap; transition: transform 0.1s;
+  }
+  .gantt-bar:active { cursor: grabbing; }
+  .gantt-bar:hover { filter: brightness(1.06); z-index: 15; }
+  .gantt-bar.lathe { background: linear-gradient(135deg, #fbbf24, #f59e0b); }
+  .gantt-bar.mill { background: linear-gradient(135deg, #34d399, #10b981); }
+  .gantt-bar.drag-over { outline: 2px dashed #fff; outline-offset: -2px; transform: scale(1.02); }
+  .gantt-bar img { width: 32px; height: 32px; object-fit: cover; border-radius: 4px; background: #fff; flex-shrink: 0; border: 1px solid rgba(0,0,0,0.2); }
+  .bar-meta { display: flex; flex-direction: column; overflow: hidden; line-height: 1.25; }
+  .bar-meta span { font-size: 10px; font-weight: 500; opacity: 0.9; }
+
+  /* Tables */
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+  .table-wrap { overflow: auto; flex: 1; max-height: 75dvh; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); -webkit-overflow-scrolling: touch; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+  th { background: #162032; position: sticky; top: 0; z-index: 5; font-weight: 600; color: var(--muted); }
+  tr:hover td { background: rgba(56,189,248,0.05); }
+  .part-thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 5px; background: #0f172a; border: 1px solid var(--border); cursor: pointer; display: flex; align-items: center; justify-content: center; font-size: 9px; color: var(--muted); text-align: center; }
+  .part-thumb:hover { border-color: var(--accent); color: var(--accent); }
+  input, select {
+    background: var(--bg); color: var(--text); border: 1px solid var(--border);
+    border-radius: 4px; padding: 4px 6px; font-size: 12px;
+  }
+  input:focus, select:focus { outline: none; border-color: var(--accent); }
+  input[type="number"] { width: 65px; }
+
+  /* Working Days Grid */
+  .days-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px;
+  }
+  .day-card {
+    background: var(--panel-alt); border: 1px solid var(--border); border-radius: 8px; padding: 10px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .day-card.off { border-color: rgba(239,68,68,0.55); background: rgba(239,68,68,0.09); }
+  .day-card-top { display: flex; justify-content: space-between; align-items: center; font-weight: 700; }
+
+  /* Modals */
+  .modal-bg {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.75); z-index: 100;
+    align-items: center; justify-content: center; padding: 16px; backdrop-filter: blur(2px);
+  }
+  .modal-bg.open { display: flex; }
+  .modal {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+    padding: 16px; max-width: 720px; width: 100%; max-height: 90vh; overflow: auto;
+    display: flex; flex-direction: column; gap: 12px; box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+  }
+  .crop-stage {
+    position: relative; background: #000; display: flex; align-items: center; justify-content: center;
+    max-height: 400px; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; cursor: crosshair;
+    user-select: none;
+  }
+  canvas { max-width: 100%; max-height: 400px; display: block; }
+
+  .draggable-row { cursor: grab; }
+  .draggable-row:active { cursor: grabbing; }
+  .draggable-row.drag-over td { border-top: 2px solid var(--accent); background: rgba(56,189,248,0.12); }
+
+  .badge { font-size: 10px; padding: 2px 6px; border-radius: 4px; background: var(--panel-alt); border: 1px solid var(--border); display: inline-block; margin: 1px; }
+  .badge-lathe { border-color: rgba(245,158,11,0.4); color: #fcd34d; }
+  .badge-mill { border-color: rgba(16,185,129,0.4); color: #6ee7b7; }
+
+  /* Toast Notification */
+  .toast-container {
+    position: fixed; bottom: 18px; right: 18px; z-index: 200; display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  }
+  .toast {
+    background: #1e293b; color: #f8fafc; border: 1px solid var(--accent); border-left: 4px solid var(--accent);
+    padding: 9px 14px; border-radius: 6px; font-size: 12px; box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+    animation: fadeIn 0.2s ease;
+  }
+  .toast.error { border-color: var(--danger); border-left-color: var(--danger); }
+  @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+
+  /* Hover Zoom & Details Popup Card */
+  .hover-popup {
+    display: none; position: fixed; z-index: 300; pointer-events: none;
+    background: #0f172a; border: 1px solid var(--accent); border-radius: 10px;
+    padding: 10px; width: 250px; box-shadow: 0 18px 40px rgba(0,0,0,0.65);
+    flex-direction: column; gap: 8px;
+  }
+  .hover-popup.visible { display: flex; animation: fadeIn 0.12s ease; }
+  .hover-popup-img {
+    width: 228px; height: 228px; object-fit: cover; border-radius: 6px;
+    border: 1px solid var(--border); background: #1e293b;
+  }
+  .hover-popup-placeholder {
+    width: 228px; height: 140px; border-radius: 6px; border: 1px dashed var(--border);
+    background: #1e293b; color: var(--muted); display: flex; align-items: center;
+    justify-content: center; text-align: center; font-size: 12px; padding: 12px;
+  }
+  .hover-popup-title { font-size: 14px; font-weight: 700; color: var(--accent); }
+  .hover-popup-desc { font-size: 11px; color: var(--text); line-height: 1.3; }
+  .hover-popup-meta {
+    display: grid; grid-template-columns: auto 1fr; gap: 3px 8px; font-size: 11px;
+    border-top: 1px solid var(--border); padding-top: 6px;
+  }
+  .hover-popup-meta span:nth-child(odd) { color: var(--muted); }
+  .hover-popup-meta span:nth-child(even) { color: var(--text); font-weight: 600; text-align: right; }
+
+  /* Mobile Tap-to-Inspect Sheet */
+  .mobile-sheet-bg {
+    display: none; position: fixed; inset: 0; z-index: 350;
+    background: rgba(0,0,0,0.65); align-items: flex-end; justify-content: center;
+  }
+  .mobile-sheet-bg.open { display: flex; }
+  .mobile-sheet {
+    width: 100%; max-width: 540px; background: #0f172a;
+    border-top: 2px solid var(--accent); border-radius: 16px 16px 0 0;
+    padding: 14px 16px calc(18px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column; gap: 10px; box-shadow: 0 -14px 36px rgba(0,0,0,0.65);
+  }
+  .mobile-sheet-top { display: flex; gap: 12px; align-items: center; }
+  .mobile-sheet-img {
+    width: 72px; height: 72px; border-radius: 8px; object-fit: cover;
+    border: 1px solid var(--border); background: var(--panel); flex-shrink: 0;
+  }
+  .mobile-sheet-actions { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; margin-top: 4px; }
+
+  @media (max-width: 768px) {
+    .machine-col-hdr, .machine-col { width: 118px; min-width: 118px; padding: 6px; }
+    .live-clock-date { display: none; }
+    .hover-popup { display: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>
+    <span class="brand-logo" title="MCS">
+      <svg viewBox="0 0 180 64" fill="none" xmlns="http://www.w3.org/2000/svg" aria-label="MCS Logo">
+        <path d="M12 54V10L34 31L56 10V54H45V28L34 39L23 28V54H12Z" fill="#4f7472"/>
+        <path d="M14 14L27 27" stroke="#f8fafc" stroke-width="3.5" stroke-linecap="square"/>
+        <path d="M107 20C102 15 95 12 87 12C73 12 63 21 63 32C63 43 73 52 87 52C95 52 102 49 107 44L99 38C96 41 92 43 87 43C79 43 74 38 74 32C74 26 79 21 87 21C92 21 96 23 99 26L107 20Z" fill="#4f7472"/>
+        <path d="M162 19C157 14 150 12 142 12C130 12 122 17 122 24C122 31 129 34 140 36C149 38 153 40 153 43C153 46 148 48 142 48C135 48 129 45 125 41L118 48C124 53 132 56 142 56C156 56 165 50 165 42C165 34 158 30 145 28C137 26 134 25 134 22C134 20 137 19 142 19C147 19 152 21 155 24L162 19Z" fill="#4f7472"/>
+        <path d="M144 26L164 46" stroke="#f8fafc" stroke-width="3.5" stroke-linecap="square"/>
+      </svg>
+    </span>
+    Machine Plan & Gantt Dashboard
+  </h1>
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('gantt', this)">📊 Gantt Chart</button>
+    <button class="tab-btn" onclick="switchTab('parts', this)">🗄️ Parts Database (<span id="partCount">0</span>)</button>
+    <button class="tab-btn" onclick="switchTab('days', this)">📅 Daily Working Hours</button>
+    <button class="tab-btn" onclick="switchTab('load', this)">🔧 Machine Load Queue</button>
+  </div>
+  <div class="toolbar-actions">
+    <button onclick="openAddMachineModal()" title="Add new Lathe or Milling machine">➕ Machine</button>
+    <button onclick="document.getElementById('excelImportFile').click()" title="Import Excel/CSV with duplicate & completed-part handling">📥 Import</button>
+    <input type="file" id="excelImportFile" accept=".csv,.txt" style="display:none" onchange="importExcelCSV(event)">
+    <button onclick="exportExcelCSV()" title="Export machine schedule to Excel CSV">📊 Export CSV</button>
+    <button onclick="exportJSON()" title="Save database to JSON">💾 Export DB</button>
+    <button onclick="document.getElementById('importFile').click()" title="Load database from JSON">📂 Import DB</button>
+    <input type="file" id="importFile" accept=".json" style="display:none" onchange="importJSON(event)">
+    <div class="live-clock" id="liveClock" title="Current date & time">
+      <span class="live-clock-time" id="liveClockTime">--:--:--</span>
+      <span class="live-clock-date" id="liveClockDate">---</span>
+    </div>
+    <button type="button" id="syncStatusBtn" onclick="openCloudConfigModal()" title="Configure shared cloud database & sync">☁️ Local</button>
+    <button type="button" onclick="pullCloudDB()" title="Pull latest from cloud now">↻</button>
+  </div>
+</header>
+
+<main>
+  <!-- GANTT VIEW -->
+  <div id="view-gantt" class="view active">
+    <div class="gantt-controls">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <label>Start Date: <input type="date" id="startDate" onchange="saveDB(); renderAll()"></label>
+        <label>Days Ahead: <input type="number" id="numDays" value="14" min="3" max="60" onchange="renderAll()"></label>
+        <label>Zoom:
+          <select id="pxPerHour" onchange="renderGantt()">
+            <option value="18">Compact (18px/h)</option>
+            <option value="28" selected>Normal (28px/h)</option>
+            <option value="44">Detailed (44px/h)</option>
+          </select>
+        </label>
+      </div>
+      <div style="display:flex;gap:12px;align-items:center;font-size:12px;flex-wrap:wrap;">
+        <span><span style="display:inline-block;width:10px;height:10px;background:#f59e0b;border-radius:2px;"></span> Lathe</span>
+        <span><span style="display:inline-block;width:10px;height:10px;background:#10b981;border-radius:2px;"></span> Milling</span>
+        <span style="color:var(--muted);">Drag bars to reorder or move across machines • Click/tap bar for details</span>
+      </div>
+    </div>
+    <div class="gantt-wrapper" id="ganttWrapper"></div>
+  </div>
+
+  <div class="view" id="view-parts">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+        <input type="text" id="partSearch" placeholder="Search Part No or Description..." oninput="renderParts()" style="width:260px;max-width:100%;">
+        <select id="partStatusFilter" onchange="renderParts()">
+          <option value="ALL">All Parts</option>
+          <option value="ACTIVE">Active / Pending</option>
+          <option value="COMPLETED">Completed Only</option>
+        </select>
+        <span class="badge" id="imageProgressBadge" style="font-size:12px;padding:5px 10px;color:#38bdf8;border-color:#38bdf8;">📷 Images added: 0 / 25</span>
+      </div>
+      <button class="btn-primary" onclick="openAddPartModal()">+ Add New Part</button>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Image (Crop)</th>
+            <th>Part No</th>
+            <th>Description</th>
+            <th>PO Qty / Priority Req</th>
+            <th>Done / Balance (vs PO)</th>
+            <th>Lathe Setup / Cycle (min)</th>
+            <th>Milling Setup / Cycle (min)</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="partsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- DAILY WORKING HOURS VIEW -->
+  <div id="view-days" class="view">
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+      <div>
+        <strong>Daily Working Hours (from Start Date onwards)</strong>
+        <div style="color:var(--muted);font-size:11px;">Set working hours (0–24) & start time for each day. Enter <b>0</b> hrs for holidays or Sundays.</div>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+        <button onclick="applyBulkHours(8)">Set All 8h</button>
+        <button onclick="applyBulkHours(10)">Set All 10h</button>
+        <button onclick="applyBulkHours(12)">Set All 12h</button>
+        <button onclick="skipSundays()">Sundays = 0h</button>
+      </div>
+    </div>
+    <div class="days-grid" id="daysGrid"></div>
+  </div>
+
+  <!-- MACHINE LOAD QUEUE VIEW -->
+  <div id="view-load" class="view">
+    <div class="card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+      <strong>Assign Part Sides to Machines & Reorder (Drag rows or use ↑ / ↓)</strong>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+        <label>Filter Machine:
+          <select id="loadMachineFilter" onchange="renderLoadTable()">
+            <option value="ALL">All Machines</option>
+          </select>
+        </label>
+        <button class="btn-primary" onclick="autoLoadAll()">⚡ Auto-Load Unassigned</button>
+        <button class="btn-danger" onclick="clearAllAssignments()">Clear Queue</button>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Machine</th>
+            <th>Order</th>
+            <th>Part</th>
+            <th>Operation / Side</th>
+            <th>Qty</th>
+            <th>Setup + Cycle (min)</th>
+            <th>Est. Finish Time</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody id="loadBody"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<!-- CLOUD SYNC CONFIG MODAL -->
+<div class="modal-bg" id="cloudConfigModal">
+  <div class="modal" style="max-width:480px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3>☁️ Shared Cloud Database Settings</h3>
+      <button onclick="closeModal('cloudConfigModal')">✕</button>
+    </div>
+    <div style="font-size:12px;color:var(--muted);line-height:1.45;">
+      Connect your PCs and iPhone to a shared REST/JSON endpoint (e.g. Supabase REST row URL or JSONBin/Worker) so edits sync across devices.
+    </div>
+    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
+      Endpoint URL (GET / PUT):
+      <input id="cloudUrlInput" placeholder="https://.../rest/v1/plans?id=eq.mcs" style="width:100%;">
+    </label>
+    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
+      API Key / Bearer Token (optional):
+      <input id="cloudKeyInput" type="password" placeholder="anon / apikey header" style="width:100%;">
+    </label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;">
+      <input type="checkbox" id="cloudAutoPoll">
+      <span>Auto-pull updates every 15 seconds (great for iPhone view)</span>
+    </label>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+      <button class="btn-danger" onclick="clearCloudConfig()">Use Local Only</button>
+      <div style="display:flex;gap:8px;">
+        <button onclick="closeModal('cloudConfigModal')">Cancel</button>
+        <button class="btn-primary" onclick="saveCloudConfig()">Save & Sync</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- IMAGE CROP MODAL -->
+<div class="modal-bg" id="cropModal">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 id="cropTitle">Crop Part Image</h3>
+      <button onclick="closeModal('cropModal')">✕</button>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <input type="file" id="cropFileInput" accept="image/*" onchange="loadCropImage(event)">
+      <span style="color:var(--muted);font-size:11px;">Upload, or press <b>Ctrl+V</b> to paste image • Drag box to crop (saved as 160×160 JPEG).</span>
+    </div>
+    <div class="crop-stage" id="cropStage">
+      <canvas id="cropCanvas"></canvas>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button onclick="closeModal('cropModal')">Cancel</button>
+      <button class="btn-primary" onclick="saveCroppedImage()">Save Cropped Image</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD PART MODAL -->
+<div class="modal-bg" id="partModal">
+  <div class="modal">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 id="partModalTitle">Add New Part</h3>
+      <button onclick="closeModal('partModal')">✕</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+      <label>Part No:<br><input id="newPartNo" style="width:100%" placeholder="e.g. 215B999"></label>
+      <label>PO Qty (Total):<br><input type="number" id="newPoQty" value="10" min="1" style="width:100%"></label>
+      <label>Urgent Req Qty:<br><input type="number" id="newReqQty" value="10" min="0" style="width:100%"></label>
+      <label>Delivery Date:<br><input type="date" id="newDeliveryDate" style="width:100%"></label>
+      <label style="grid-column:span 2;">Description:<br><input id="newDesc" style="width:100%" placeholder="Part description"></label>
+      <label>Lathe S1 Setup (m):<br><input type="number" id="newLS1" value="0" min="0" style="width:100%"></label>
+      <label>Lathe S1 Cycle (m/pc):<br><input type="number" id="newLC1" value="0" min="0" step="0.5" style="width:100%"></label>
+      <label>Mill S1 Setup (m):<br><input type="number" id="newMS1" value="0" min="0" style="width:100%"></label>
+      <label>Mill S1 Cycle (m/pc):<br><input type="number" id="newMC1" value="0" min="0" step="0.5" style="width:100%"></label>
+      <div id="editExtraSidesBox" style="grid-column:span 2;display:none;flex-direction:column;gap:8px;background:var(--bg);padding:10px;border-radius:6px;border:1px solid var(--border);">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong style="font-size:12px;color:var(--accent);">All Lathe & Milling Sides (Edit Setup / Cycle)</strong>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="btn-sm" onclick="addSideRow('lathe')">+ Lathe Side</button>
+            <button type="button" class="btn-sm" onclick="addSideRow('mill')">+ Milling Side</button>
+          </div>
+        </div>
+        <div id="editSidesList" style="display:flex;flex-direction:column;gap:6px;"></div>
+      </div>
+      <div style="grid-column:span 2;display:flex;align-items:center;gap:10px;padding-top:4px;">
+        <button type="button" onclick="openCropForPartModal()">📷 Upload & Crop Image</button>
+        <img id="newPartPreview" style="display:none;width:44px;height:44px;object-fit:cover;border-radius:4px;border:1px solid var(--border);" alt="preview">
+        <span id="newPartImgStatus" style="font-size:11px;color:var(--muted);">No image selected</span>
+      </div>
+      <label id="editCompletedWrap" style="grid-column:span 2;display:none;align-items:center;gap:8px;font-size:12px;cursor:pointer;background:var(--bg);padding:8px 10px;border-radius:6px;border:1px solid var(--border);">
+        <input type="checkbox" id="editMarkCompleted">
+        <span>Mark this Part as <b>COMPLETED</b> (locks status as completed; repeat orders can still be added)</span>
+      </label>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button onclick="closeModal('partModal')">Cancel</button>
+      <button class="btn-primary" onclick="savePartModal()">Save Part</button>
+    </div>
+  </div>
+</div>
+
+<!-- ASSIGN MACHINE MODAL -->
+<div class="modal-bg" id="assignModal">
+  <div class="modal" style="max-width:460px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 id="assignTitle">Load to Machine</h3>
+      <button onclick="closeModal('assignModal')">✕</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <label>Operation / Side:<br><select id="assignSide" style="width:100%"></select></label>
+      <label>Target Machine:<br><select id="assignMachine" style="width:100%"></select></label>
+      <label>Quantity:<br><input type="number" id="assignQty" min="1" style="width:100%"></label>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button onclick="closeModal('assignModal')">Cancel</button>
+      <button class="btn-primary" onclick="confirmAssign()">Add to Gantt</button>
+    </div>
+  </div>
+</div>
+
+<!-- ADD MACHINE MODAL -->
+<div class="modal-bg" id="machineModal">
+  <div class="modal" style="max-width:400px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3>Add New Machine</h3>
+      <button onclick="closeModal('machineModal')">✕</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:10px;">
+      <label>Machine Name (e.g. Lathe 117):<br><input id="newMachineName" style="width:100%" placeholder="Lathe 117"></label>
+      <label>Machine ID (short, e.g. L117):<br><input id="newMachineId" style="width:100%" placeholder="L117"></label>
+      <label>Type:<br>
+        <select id="newMachineType" style="width:100%">
+          <option value="lathe">Lathe</option>
+          <option value="mill">Milling</option>
+        </select>
+      </label>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button onclick="closeModal('machineModal')">Cancel</button>
+      <button class="btn-primary" onclick="saveNewMachine()">Add Machine</button>
+    </div>
+  </div>
+</div>
+
+<!-- CUSTOM CONFIRM MODAL -->
+<div class="modal-bg" id="confirmModal">
+  <div class="modal" style="max-width:380px;">
+    <h3 id="confirmTitle">Confirm Action</h3>
+    <p id="confirmMessage" style="color:var(--muted);line-height:1.4;"></p>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+      <button onclick="closeModal('confirmModal')">Cancel</button>
+      <button class="btn-danger" id="confirmOkBtn">Confirm</button>
+    </div>
+  </div>
+</div>
+
+<!-- FINISH / UPDATE JOB MODAL -->
+<div class="modal-bg" id="finishModal">
+  <div class="modal" style="max-width:440px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3 id="finishTitle">Finish / Update Job</h3>
+      <button onclick="closeModal('finishModal')">✕</button>
+    </div>
+    <div id="finishInfo" style="display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);background:var(--bg);padding:8px 10px;border-radius:6px;border:1px solid var(--border);"></div>
+    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
+      Operation / Side:
+      <select id="finishSideSelect" style="width:100%;"></select>
+    </label>
+    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
+      Completed Qty to Add Now:
+      <input type="number" id="finishQtyInput" min="0" value="0" style="width:100%;">
+    </label>
+    <label style="display:flex;flex-direction:column;gap:4px;font-size:12px;">
+      Urgent Req Qty (Priority):
+      <input type="number" id="finishReqQtyInput" min="0" value="0" style="width:100%;">
+    </label>
+    <label style="display:flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;">
+      <input type="checkbox" id="finishSetupDone" checked>
+      <span>Setup already completed (skip setup time on remaining balance)</span>
+    </label>
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:4px;flex-wrap:wrap;">
+      <button class="btn-danger" id="finishDeleteBtn">Remove Job</button>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button onclick="closeModal('finishModal')">Cancel</button>
+        <button onclick="updateJobOnly()">Update</button>
+        <button class="btn-primary" onclick="submitFinishJob()">✓ Finish</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- SMART EXCEL IMPORT CONFLICT MODAL -->
+<div class="modal-bg" id="importConflictModal">
+  <div class="modal" style="max-width:560px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;">
+      <h3>📥 Excel Import — Duplicate & Completed Parts</h3>
+      <button onclick="closeModal('importConflictModal')">✕</button>
+    </div>
+    <div style="font-size:12px;color:var(--muted);line-height:1.4;">
+      Some Part Nos already exist in the database. Choose how to handle them:
+      <div style="display:flex;gap:6px;margin-top:8px;flex-wrap:wrap;">
+        <button type="button" class="btn-sm" onclick="setAllConflictModes('repeat')">All: Repeat Order (+PO Qty)</button>
+        <button type="button" class="btn-sm" onclick="setAllConflictModes('merge')">All: Update Setup/Cycle</button>
+        <button type="button" class="btn-sm" onclick="setAllConflictModes('skip')">All: Skip Duplicates</button>
+      </div>
+    </div>
+    <div id="importConflictList" style="display:flex;flex-direction:column;gap:8px;max-height:340px;overflow:auto;"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button onclick="closeModal('importConflictModal')">Cancel</button>
+      <button class="btn-primary" onclick="applyExcelImportConflicts()">Apply Import</button>
+    </div>
+  </div>
+</div>
+
+<div class="hover-popup" id="hoverPopup"></div>
+<div class="mobile-sheet-bg" id="mobileSheetBg" onclick="closeMobileSheet()">
+  <div class="mobile-sheet" id="mobileSheet" onclick="event.stopPropagation()"></div>
+</div>
+<div class="row-add-popover" id="rowAddPopover" onclick="event.stopPropagation()">
+  <div style="display:flex;justify-content:space-between;align-items:center;">
+    <strong id="rowAddTitle" style="font-size:12px;color:var(--accent);">+ Add Job</strong>
+    <button type="button" class="btn-sm" onclick="closeRowAddPopover()">✕</button>
+  </div>
+  <input type="text" id="rowAddSearch" placeholder="Search Part No or description..." autocomplete="off"
+    onfocus="filterRowAddDropdown()" oninput="filterRowAddDropdown()">
+  <div class="row-add-dropdown" id="rowAddDropdown"></div>
+  <div style="display:flex;align-items:center;gap:6px;">
+    <img id="rowAddThumb" alt="" style="display:none;width:28px;height:28px;object-fit:cover;border-radius:4px;border:1px solid var(--border);">
+    <select id="rowAddSide" style="flex:1;min-width:0;"></select>
+    <input type="number" id="rowAddQty" min="1" placeholder="Req Qty" style="width:74px;">
+  </div>
+  <div style="display:flex;justify-content:flex-end;gap:6px;">
+    <button type="button" class="btn-sm" onclick="closeRowAddPopover()">Cancel</button>
+    <button type="button" class="btn-sm btn-primary" onclick="submitRowAddPopover()">Add Job</button>
+  </div>
+</div>
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+const DEFAULT_PARTS = [
+  { id: 'p_1', partNo: '215B143', description: 'Valve spindle(R10) - SS', poQty: 175, reqQty: 36, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 300, cycle: 20 }], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 60, cycle: 3 }] },
+  { id: 'p_2', partNo: '722306', description: 'Guiding socket f/gas valve', poQty: 46, reqQty: 46, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 210, cycle: 5 }, { side: 'L2', label: 'Lathe Side 2', setup: 90, cycle: 3 }], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 60, cycle: 3 }, { side: 'M2', label: 'Milling Side 2', setup: 30, cycle: 2 }, { side: 'M3', label: 'Milling Side 3', setup: 20, cycle: 4 }, { side: 'M4', label: 'Milling Side 4', setup: 30, cycle: 5 }] },
+  { id: 'p_3', partNo: '102616', description: 'Filling nozzle for 1 3/4" SAS FH(R02)- SS', poQty: 15, reqQty: 13, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 90, cycle: 4 }, { side: 'L2', label: 'Lathe Side 2', setup: 180, cycle: 7 }], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 60, cycle: 2 }, { side: 'M2', label: 'Milling Side 2', setup: 30, cycle: 5 }] },
+  { id: 'p_4', partNo: '102617', description: 'Housing f. gas stop(R04) - Brass', poQty: 15, reqQty: 13, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 120, cycle: 5 }, { side: 'L2', label: 'Lathe Side 2', setup: 150, cycle: 5 }], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 60, cycle: 4 }] },
+  { id: 'p_5', partNo: '362B450', description: 'Cylinder casing for filling head(R08) - Brass', poQty: 15, reqQty: 15, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 180, cycle: 6 }, { side: 'L2', label: 'Lathe Side 2', setup: 180, cycle: 4 }], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 30, cycle: 3 }, { side: 'M2', label: 'Milling Side 2', setup: 60, cycle: 7 }] },
+  { id: 'p_6', partNo: '100693', description: 'Socket for valve spindle connection(R01) - Brass', poQty: 1, reqQty: 1, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 120, cycle: 5 }, { side: 'L2', label: 'Lathe Side 2', setup: 90, cycle: 4 }], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 60, cycle: 3 }] },
+  { id: 'p_7', partNo: '135300', description: 'Hexagon for height adjustment (R01) - MS', poQty: 8, reqQty: 8, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 60, cycle: 5 }] },
+  { id: 'p_8', partNo: '103653', description: 'Cylinder fitting for SMC cylinder - SS', poQty: 150, reqQty: 57, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 30, cycle: 2 }, { side: 'L2', label: 'Lathe Side 2', setup: 30, cycle: 3 }], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 30, cycle: 3 }, { side: 'M2', label: 'Milling Side 2', setup: 20, cycle: 4 }, { side: 'M3', label: 'Milling Side 3', setup: 30, cycle: 3 }, { side: 'M4', label: 'Milling Side 4', setup: 20, cycle: 3 }] },
+  { id: 'p_9', partNo: '105764', description: 'Rad Ø250(R03) - Alu', poQty: 24, reqQty: 12, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 180, cycle: 15 }, { side: 'L2', label: 'Lathe Side 2', setup: 120, cycle: 15 }, { side: 'L3', label: 'Lathe Side 3', setup: 120, cycle: 7 }], millSides: [] },
+  { id: 'p_10', partNo: '106372', description: 'Roller ø89/76.4 shaft ø25 L=190(R03)- MS', poQty: 59, reqQty: 24, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 120, cycle: 12 }, { side: 'L2', label: 'Lathe Side 2', setup: 120, cycle: 12 }], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 60, cycle: 4 }, { side: 'M2', label: 'Milling Side 2', setup: 30, cycle: 4 }] },
+  { id: 'p_11', partNo: '106373', description: 'Roller ø89/76.4 shaft ø25. L=76(R03) - MS', poQty: 50, reqQty: 24, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 120, cycle: 10 }, { side: 'L2', label: 'Lathe Side 2', setup: 120, cycle: 10 }], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 60, cycle: 4 }, { side: 'M2', label: 'Milling Side 2', setup: 30, cycle: 4 }] },
+  { id: 'p_12', partNo: '106620.22', description: 'RW - Shaft for driving unit(R02) - SS', poQty: 4, reqQty: 2, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 60, cycle: 30 }, { side: 'M2', label: 'Milling Side 2', setup: 30, cycle: 10 }] },
+  { id: 'p_13', partNo: '106630', description: 'Fixed shaft for reversing wheel(R01) - SS', poQty: 10, reqQty: 6, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 60, cycle: 10 }, { side: 'M2', label: 'Milling Side 2', setup: 20, cycle: 8 }, { side: 'M3', label: 'Milling Side 3', setup: 60, cycle: 20 }, { side: 'M4', label: 'Milling Side 4', setup: 15, cycle: 4 }] },
+  { id: 'p_14', partNo: '107340', description: 'Key f. pallet lifter(R02)- MS', poQty: 8, reqQty: 4, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 30, cycle: 12 }, { side: 'M2', label: 'Milling Side 2', setup: 40, cycle: 15 }] },
+  { id: 'p_15', partNo: '118595', description: 'Alignment plate for shaft(R01) - MS', poQty: 25, reqQty: 6, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 180, cycle: 20 }, { side: 'M2', label: 'Milling Side 2', setup: 20, cycle: 12 }, { side: 'M3', label: 'Milling Side 3', setup: 30, cycle: 15 }, { side: 'M4', label: 'Milling Side 4', setup: 15, cycle: 20 }] },
+  { id: 'p_16', partNo: '118596', description: 'Shaft for rad(R01) - MS', poQty: 20, reqQty: 4, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 180, cycle: 15 }, { side: 'L2', label: 'Lathe Side 2', setup: 120, cycle: 7 }], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 120, cycle: 8 }, { side: 'M2', label: 'Milling Side 2', setup: 70, cycle: 6 }] },
+  { id: 'p_17', partNo: '122932', description: 'Part for pneu pallet stop(R01) - MS', poQty: 31, reqQty: 12, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 180, cycle: 25 }, { side: 'M2', label: 'Milling Side 2', setup: 60, cycle: 15 }, { side: 'M3', label: 'Milling Side 3', setup: 60, cycle: 10 }] },
+  { id: 'p_18', partNo: '130791', description: 'Lock pin(R01) - MS', poQty: 1, reqQty: 1, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 25, cycle: 5 }, { side: 'L2', label: 'Lathe Side 2', setup: 30, cycle: 5 }], millSides: [] },
+  { id: 'p_19', partNo: '152245', description: 'Detection part for push button(R01)- POM', poQty: 255, reqQty: 63, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 30, cycle: 3 }], millSides: [] },
+  { id: 'p_20', partNo: '188056', description: 'RW-V-buffer - 25 mm spacer for pusher(R01)- PEHD', poQty: 1, reqQty: 1, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 120, cycle: 10 }, { side: 'M2', label: 'Milling Side 2', setup: 180, cycle: 15 }] },
+  { id: 'p_21', partNo: '478528', description: 'Roller for ejection line(R02) - MS', poQty: 55, reqQty: 15, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 30, cycle: 8 }], millSides: [] },
+  { id: 'p_22', partNo: '478529', description: 'Disc for roller(R02) - MS', poQty: 75, reqQty: 20, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 30, cycle: 5 }], millSides: [] },
+  { id: 'p_23', partNo: '510097', description: 'Distance pipe', poQty: 200, reqQty: 35, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 30, cycle: 6 }], millSides: [] },
+  { id: 'p_24', partNo: '209B533', description: 'Entry nipple for gas stop valve', poQty: 345, reqQty: 73, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 90, cycle: 4 }, { side: 'L2', label: 'Lathe Side 2', setup: 90, cycle: 4 }], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 30, cycle: 3 }] },
+  { id: 'p_25', partNo: '223B385', description: 'Top piece(R02) - Brass', poQty: 80, reqQty: 70, deliveryDate: '2027-01-02', image: '', history: [], latheSides: [{ side: 'L1', label: 'Lathe Side 1', setup: 90, cycle: 6 }], millSides: [{ side: 'M1', label: 'Milling Side 1', setup: 90, cycle: 6 }] }
+];
+
+const DEFAULT_MACHINES = [
+  { id: 'L100', name: 'Lathe 100', type: 'lathe' },
+  { id: 'L101', name: 'Lathe 101', type: 'lathe' },
+  { id: 'L102', name: 'Lathe 102', type: 'lathe' },
+  { id: 'L106', name: 'Lathe 106', type: 'lathe' },
+  { id: 'L108', name: 'Lathe 108', type: 'lathe' },
+  { id: 'L115', name: 'Lathe 115', type: 'lathe' },
+  { id: 'L116', name: 'Lathe 116', type: 'lathe' },
+  { id: 'M204', name: 'Milling 204', type: 'mill' },
+  { id: 'M206', name: 'Milling 206', type: 'mill' },
+  { id: 'M207', name: 'Milling 207', type: 'mill' },
+  { id: 'M209', name: 'Milling 209', type: 'mill' },
+  { id: 'M211', name: 'Milling 211', type: 'mill' },
+  { id: 'M212', name: 'Milling 212', type: 'mill' }
+];
+
+const STORAGE_KEY = 'machine_plan_gantt_db_v2';
+const CLOUD_CFG_KEY = 'machine_plan_cloud_cfg_v1';
+let db = {
+  parts: [],
+  machines: [],
+  assignments: [],
+  dailyHours: {},
+  startDate: '2026-12-30',
+  updatedAt: 0
+};
+let cloudCfg = { url: '', apiKey: '', autoPoll: false };
+let cloudSyncTimer = null;
+let cloudPollTimer = null;
+
+function loadCloudConfig() {
+  try {
+    const raw = localStorage.getItem(CLOUD_CFG_KEY);
+    if (raw) cloudCfg = { ...cloudCfg, ...JSON.parse(raw) };
+  } catch (e) {}
+  updateCloudButtonLabel();
+  setupCloudPolling();
+}
+
+function updateCloudButtonLabel() {
+  const btn = document.getElementById('syncStatusBtn');
+  if (!btn) return;
+  if (!cloudCfg.url) {
+    btn.textContent = '☁️ Local';
+    btn.style.borderColor = 'var(--border)';
+  } else {
+    btn.textContent = '☁️ Cloud';
+    btn.style.borderColor = 'var(--accent)';
+  }
+}
+
+function openCloudConfigModal() {
+  document.getElementById('cloudUrlInput').value = cloudCfg.url || '';
+  document.getElementById('cloudKeyInput').value = cloudCfg.apiKey || '';
+  document.getElementById('cloudAutoPoll').checked = Boolean(cloudCfg.autoPoll);
+  document.getElementById('cloudConfigModal').classList.add('open');
+}
+
+function saveCloudConfig() {
+  cloudCfg.url = (document.getElementById('cloudUrlInput').value || '').trim();
+  cloudCfg.apiKey = (document.getElementById('cloudKeyInput').value || '').trim();
+  cloudCfg.autoPoll = Boolean(document.getElementById('cloudAutoPoll').checked);
+  try { localStorage.setItem(CLOUD_CFG_KEY, JSON.stringify(cloudCfg)); } catch (e) {}
+  closeModal('cloudConfigModal');
+  updateCloudButtonLabel();
+  setupCloudPolling();
+  if (cloudCfg.url) {
+    pullCloudDB().then(() => saveDB());
+    showToast('Cloud sync enabled.');
+  }
+}
+
+function clearCloudConfig() {
+  cloudCfg = { url: '', apiKey: '', autoPoll: false };
+  try { localStorage.removeItem(CLOUD_CFG_KEY); } catch (e) {}
+  closeModal('cloudConfigModal');
+  updateCloudButtonLabel();
+  setupCloudPolling();
+  showToast('Switched back to local storage.');
+}
+
+function setupCloudPolling() {
+  clearInterval(cloudPollTimer);
+  if (cloudCfg.url && cloudCfg.autoPoll) {
+    cloudPollTimer = setInterval(() => {
+      pullCloudDB(true);
+    }, 15000);
+  }
+}
+
+function getCloudHeaders() {
+  const h = { 'Content-Type': 'application/json' };
+  if (cloudCfg.apiKey) {
+    h['apikey'] = cloudCfg.apiKey;
+    h['Authorization'] = `Bearer ${cloudCfg.apiKey}`;
+  }
+  return h;
+}
+
+function setSyncStatus(text, isError = false) {
+  const btn = document.getElementById('syncStatusBtn');
+  if (!btn) return;
+  btn.textContent = text;
+  btn.style.borderColor = isError ? 'var(--danger)' : 'var(--accent)';
+}
+
+function saveDB() {
+  db.startDate = document.getElementById('startDate').value || '2026-12-30';
+  db.updatedAt = Date.now();
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+  if (!cloudCfg.url) return;
+  clearTimeout(cloudSyncTimer);
+  setSyncStatus('☁️ Saving...');
+  cloudSyncTimer = setTimeout(async () => {
+    try {
+      const payload = JSON.stringify({ id: 'mcs', updatedAt: db.updatedAt, db });
+      let res = await fetch(cloudCfg.url, {
+        method: 'PUT',
+        headers: getCloudHeaders(),
+        body: payload
+      });
+      if (res.status === 404 || res.status === 405) {
+        res = await fetch(cloudCfg.url, {
+          method: 'POST',
+          headers: getCloudHeaders(),
+          body: payload
+        });
+      }
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      setSyncStatus('☁️ Synced');
+    } catch (e) {
+      setSyncStatus('⚠️ Offline', true);
+    }
+  }, 450);
+}
+
+async function pullCloudDB(silent = false) {
+  if (!cloudCfg.url) {
+    if (!silent) showToast('Click ☁️ Local to set a shared cloud endpoint.', true);
+    return;
+  }
+  try {
+    if (!silent) setSyncStatus('☁️ Pulling...');
+    const res = await fetch(cloudCfg.url, { headers: getCloudHeaders() });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const raw = await res.json();
+    const record = Array.isArray(raw) ? raw[0] : raw;
+    const remoteDb = record?.db || record;
+    const remoteTs = Number(record?.updatedAt || remoteDb?.updatedAt || 0);
+    if (remoteDb && Array.isArray(remoteDb.parts) && remoteTs > Number(db.updatedAt || 0)) {
+      db = remoteDb;
+      db.updatedAt = remoteTs;
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(db)); } catch (e) {}
+      document.getElementById('startDate').value = db.startDate || '2026-12-30';
+      renderAll();
+      if (!silent) showToast('Synced newer schedule from cloud.');
+    }
+    setSyncStatus('☁️ Synced');
+  } catch (e) {
+    setSyncStatus('⚠️ Offline', true);
+    if (!silent) showToast('Could not pull from cloud database.', true);
+  }
+}
+
+function showToast(msg, isError = false) {
+  const c = document.getElementById('toastContainer');
+  const t = document.createElement('div');
+  t.className = 'toast' + (isError ? ' error' : '');
+  t.textContent = msg;
+  c.appendChild(t);
+  setTimeout(() => t.remove(), 3200);
+}
+
+let confirmCallback = null;
+function showConfirm(title, message, onOk) {
+  document.getElementById('confirmTitle').textContent = title;
+  document.getElementById('confirmMessage').textContent = message;
+  confirmCallback = onOk;
+  document.getElementById('confirmOkBtn').onclick = () => {
+    closeModal('confirmModal');
+    if (confirmCallback) confirmCallback();
+  };
+  document.getElementById('confirmModal').classList.add('open');
+}
+
+function getMachines() {
+  if (!db.machines || db.machines.length === 0) {
+    db.machines = JSON.parse(JSON.stringify(DEFAULT_MACHINES));
+  }
+  return db.machines;
+}
+
+function getPartPoQty(part) {
+  if (!part) return 1;
+  const po = Number(part.poQty || 0);
+  if (po > 0) return po;
+  return Math.max(1, Number(part.reqQty || 1));
+}
+
+function getPartScheduleQty(part, fallbackQty = 0) {
+  if (part) {
+    const req = Number(part.reqQty || 0);
+    if (req > 0) return req;
+    const po = Number(part.poQty || 0);
+    if (po > 0) return po;
+  }
+  return Math.max(1, Number(fallbackQty || 1));
+}
+
+function isPartCompleted(part) {
+  if (!part) return false;
+  if (part.forceCompleted) return true;
+  const sides = [...(part.latheSides || []), ...(part.millSides || [])];
+  const poQty = getPartPoQty(part);
+  if (sides.length > 0) {
+    const sideDoneMap = getPartSideDoneMap(part);
+    return poQty > 0 && sides.every(s => Number(sideDoneMap[s.side] || 0) >= poQty);
+  }
+  const totalDone = (part.history || []).reduce((acc, h) => acc + Number(h.qty || 0), 0);
+  return poQty > 0 && totalDone >= poQty;
+}
+
+function getPartSideDoneMap(part) {
+  const map = {};
+  if (!part) return map;
+  (part.history || []).forEach(h => {
+    if (!h || !h.side) return;
+    map[h.side] = (map[h.side] || 0) + Number(h.qty || 0);
+  });
+  db.assignments
+    .filter(a => a.partId === part.id)
+    .forEach(a => {
+      const done = Number(a.completedQty || 0);
+      if (done > (map[a.sideCode] || 0)) {
+        map[a.sideCode] = done;
+      }
+    });
+  return map;
+}
+
+function updateSideCompletedQty(partId, sideCode, val) {
+  const p = db.parts.find(x => x.id === partId);
+  if (!p) return;
+  const poQty = getPartPoQty(p);
+  const nextDone = Math.max(0, Math.min(poQty, parseInt(val, 10) || 0));
+  const currentMap = getPartSideDoneMap(p);
+  const prevDone = Number(currentMap[sideCode] || 0);
+  const delta = nextDone - prevDone;
+  if (!p.history) p.history = [];
+  if (delta !== 0) {
+    const now = new Date();
+    p.history.push({ jobId: 'manual_edit', side: sideCode, qty: delta, date: now.toISOString().slice(0, 10), time: now.toTimeString().slice(0, 5) });
+  }
+  db.assignments.filter(a => a.partId === p.id && a.sideCode === sideCode).forEach(a => {
+    a.completedQty = nextDone;
+    if (nextDone > 0) a.setupDone = true;
+  });
+  saveDB(); renderAll();
+  showToast(`Updated ${p.partNo} ${sideCode} completed qty → ${nextDone}/${poQty}.`);
+}
+
+function renderParts() {
+  const q = (document.getElementById('partSearch').value || '').toLowerCase();
+  const statusFilter = (document.getElementById('partStatusFilter') && document.getElementById('partStatusFilter').value) || 'ALL';
+  document.getElementById('partCount').textContent = db.parts.length;
+  const imgCount = db.parts.filter(p => p.image && p.image.length > 0).length;
+  const badge = document.getElementById('imageProgressBadge');
+  if (badge) badge.textContent = `📷 Images added: ${imgCount} / ${db.parts.length}`;
+
+  const tbody = document.getElementById('partsBody');
+  tbody.innerHTML = db.parts
+    .filter(p => {
+      const matchesQ = p.partNo.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q);
+      if (!matchesQ) return false;
+      const done = isPartCompleted(p);
+      if (statusFilter === 'COMPLETED') return done;
+      if (statusFilter === 'ACTIVE') return !done;
+      return true;
+    })
+    .map(p => {
+      const isDone = isPartCompleted(p);
+      const lTxt = (p.latheSides || []).map((s, i) => `
+        <span class="badge badge-lathe" style="display:inline-flex;align-items:center;gap:3px;">
+          <b>${s.side}</b>:
+          <input type="number" min="0" value="${s.setup}" title="Setup min" style="width:48px;padding:1px 3px;font-size:10px;" onchange="updateSideTiming('${p.id}','lathe',${i},'setup',this.value)">m +
+          <input type="number" min="0" step="0.5" value="${s.cycle}" title="Cycle min/pc" style="width:44px;padding:1px 3px;font-size:10px;" onchange="updateSideTiming('${p.id}','lathe',${i},'cycle',this.value)">m
+        </span>`).join(' ') || '-';
+      const mTxt = (p.millSides || []).map((s, i) => `
+        <span class="badge badge-mill" style="display:inline-flex;align-items:center;gap:3px;">
+          <b>${s.side}</b>:
+          <input type="number" min="0" value="${s.setup}" title="Setup min" style="width:48px;padding:1px 3px;font-size:10px;" onchange="updateSideTiming('${p.id}','mill',${i},'setup',this.value)">m +
+          <input type="number" min="0" step="0.5" value="${s.cycle}" title="Cycle min/pc" style="width:44px;padding:1px 3px;font-size:10px;" onchange="updateSideTiming('${p.id}','mill',${i},'cycle',this.value)">m
+        </span>`).join(' ') || '-';
+      const thumb = p.image
+        ? `<img class="part-thumb" src="${p.image}" alt="${p.partNo}" onclick="onPartThumbTap('${p.id}')" onmouseenter="showPartPopup(event, '${p.id}')" onmousemove="moveHoverPopup(event)" onmouseleave="hideHoverPopup()">`
+        : `<div class="part-thumb" onclick="openCropModal('${p.id}')" onmouseenter="showPartPopup(event, '${p.id}')" onmousemove="moveHoverPopup(event)" onmouseleave="hideHoverPopup()">+ Crop</div>`;
+      const totalDone = (p.history || []).reduce((acc, h) => acc + Number(h.qty || 0), 0);
+      const poQty = getPartPoQty(p);
+      const allSides = [...(p.latheSides || []), ...(p.millSides || [])];
+      const sideDoneMap = getPartSideDoneMap(p);
+      const completedSidesCount = allSides.filter(s => Number(sideDoneMap[s.side] || 0) >= poQty).length;
+      const balance = Math.max(0, poQty - totalDone);
+      const lastLog = (p.history && p.history.length) ? p.history[p.history.length - 1] : null;
+      const statusBadge = isDone
+        ? `<span class="badge" style="background:rgba(16,185,129,0.2);color:#6ee7b7;border-color:#10b981;font-weight:700;">✓ COMPLETED</span>`
+        : `<span class="badge" style="color:#fcd34d;border-color:rgba(245,158,11,0.4);">ACTIVE (${completedSidesCount}/${allSides.length} sides)</span>`;
+      const perSideInputs = allSides.length
+        ? `<div style="display:flex;flex-wrap:wrap;gap:3px;margin-top:4px;">${allSides.map(s => {
+            const sDone = Number(sideDoneMap[s.side] || 0);
+            const sOk = sDone >= poQty;
+            return `<label style="font-size:10px;display:inline-flex;align-items:center;gap:2px;padding:1px 4px;border-radius:4px;border:1px solid ${sOk ? '#10b981' : 'var(--border)'};background:${sOk ? 'rgba(16,185,129,0.12)' : 'var(--bg)'};">
+              <b>${s.side}</b>:
+              <input type="number" min="0" max="${poQty}" value="${sDone}" style="width:42px;padding:0 2px;font-size:10px;" onchange="updateSideCompletedQty('${p.id}','${s.side}',this.value)">
+            </label>`;
+          }).join('')}</div>`
+        : '';
+      const doneHtml = `<div style="line-height:1.35;">
+        ${statusBadge}<br>
+        <span style="color:#6ee7b7;font-weight:700;">Done: ${totalDone}</span> •
+        <span style="color:${balance===0?'#94a3b8':'#fcd34d'};font-weight:600;">Bal: ${balance}</span>
+        ${perSideInputs}
+        ${lastLog ? `<div style="font-size:10px;color:var(--muted);margin-top:2px;">Last: ${lastLog.date} ${lastLog.time}</div>` : ''}
+      </div>`;
+      const qtyCellHtml = `<div style="line-height:1.4;">
+        <label style="font-size:10px;color:var(--muted);">PO:</label>
+        <input type="number" value="${poQty}" min="1" onchange="updatePartPoQty('${p.id}', this.value)">
+        <div style="font-size:10px;color:#38bdf8;margin-top:2px;">Urgent Req: <b>${p.reqQty || 0}</b></div>
+      </div>`;
+      return `<tr>
+        <td>${thumb}</td>
+        <td><b>${p.partNo}</b>${(p.repeatCount||0)>0 ? `<div style="font-size:10px;color:#38bdf8;">Repeat #${p.repeatCount}</div>` : ''}</td>
+        <td>${p.description || ''}</td>
+        <td>${qtyCellHtml}</td>
+        <td>${doneHtml}</td>
+        <td>${lTxt}</td>
+        <td>${mTxt}</td>
+        <td style="white-space:nowrap;">
+          <button class="btn-sm" onclick="openEditPartModal('${p.id}')">✎ Edit</button>
+          <button class="btn-sm btn-primary" onclick="openAssignModal('${p.id}')">+ Load</button>
+          <button class="btn-sm btn-danger" onclick="confirmDeletePart('${p.id}', '${p.partNo}')">✕</button>
+        </td>
+      </tr>`;
+    }).join('');
+}
+
+function updatePartPoQty(partId, val) {
+  const p = db.parts.find(x => x.id === partId);
+  if (!p) return;
+  p.poQty = Math.max(1, parseInt(val, 10) || 1);
+  saveDB(); renderAll();
+}
+
+function updateSideTiming(partId, kind, idx, field, val) {
+  const p = db.parts.find(x => x.id === partId);
+  if (!p) return;
+  const arr = kind === 'lathe' ? p.latheSides : p.millSides;
+  if (!arr || !arr[idx]) return;
+  const num = Math.max(0, parseFloat(val) || 0);
+  arr[idx][field] = num;
+  const side = arr[idx];
+  db.assignments.filter(a => a.partId === p.id && a.sideCode === side.side).forEach(a => { a[field] = num; });
+  saveDB(); renderGantt(); renderLoadTable();
+}
+
+function loadDB() {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) db = JSON.parse(saved);
+  } catch (e) {}
+  if (!db.parts || db.parts.length === 0) {
+    db.parts = JSON.parse(JSON.stringify(DEFAULT_PARTS));
+    db.machines = JSON.parse(JSON.stringify(DEFAULT_MACHINES));
+    autoLoadAll(false);
+  }
+  if (!db.startDate) db.startDate = '2026-12-30';
+  document.getElementById('startDate').value = db.startDate;
+}
+
+function closeModal(id) {
+  const el = document.getElementById(id);
+  if (el) el.classList.remove('open');
+}
+
+function switchTab(name, btn) {
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  const view = document.getElementById('view-' + name);
+  if (view) view.classList.add('active');
+  renderAll();
+}
+
+function getDatesList() {
+  const startStr = document.getElementById('startDate').value || db.startDate || '2026-12-30';
+  const count = Math.max(1, parseInt(document.getElementById('numDays').value, 10) || 14);
+  const list = [];
+  const d = new Date(startStr + 'T00:00:00');
+  for (let i = 0; i < count; i++) {
+    const iso = d.toISOString().slice(0, 10);
+    const dayName = d.toLocaleDateString('en-US', { weekday: 'short' });
+    const cfg = db.dailyHours[iso] || { hours: d.getDay() === 0 ? 0 : 8, start: '08:00' };
+    list.push({ date: iso, dayName, hours: Number(cfg.hours), start: cfg.start || '08:00' });
+    d.setDate(d.getDate() + 1);
+  }
+  return list;
+}
+
+function formatClock(dateStr, startHHMM, offsetMins) {
+  const [hh, mm] = (startHHMM || '08:00').split(':').map(Number);
+  const total = (hh || 0) * 60 + (mm || 0) + Math.round(offsetMins || 0);
+  const fh = Math.floor(total / 60) % 24;
+  const fm = total % 60;
+  return `${dateStr.slice(5)} ${String(fh).padStart(2, '0')}:${String(fm).padStart(2, '0')}`;
+}
+
+function renderGantt() {
+  const wrapper = document.getElementById('ganttWrapper');
+  if (!wrapper) return;
+  const dates = getDatesList();
+  const pxPerHour = parseInt(document.getElementById('pxPerHour').value, 10) || 28;
+  const dayWidths = dates.map(d => Math.max(d.hours, 2) * pxPerHour);
+  const dayStarts = [];
+  let acc = 0;
+  dayWidths.forEach(w => { dayStarts.push(acc); acc += w; });
+  const totalW = acc;
+
+  let html = `<div class="gantt-grid"><div class="gantt-header"><div class="machine-col-hdr">Machine</div><div style="display:flex;">`;
+  dates.forEach((d, i) => {
+    html += `<div class="day-hdr ${d.hours === 0 ? 'off' : ''}" style="width:${dayWidths[i]}px;min-width:${dayWidths[i]}px;"><b>${d.date.slice(5)}</b><span>${d.dayName} • ${d.hours}h</span></div>`;
+  });
+  html += `</div></div>`;
+
+  getMachines().forEach(m => {
+    const jobs = db.assignments.filter(a => a.machineId === m.id).sort((a, b) => a.order - b.order);
+    let dayIdx = 0, minsUsedToday = 0, barsHtml = '', lastFinish = '-', maxEndPx = 0;
+    jobs.forEach(job => {
+      const part = db.parts.find(p => p.id === job.partId);
+      const targetQty = getPartScheduleQty(part, job.qty);
+      const doneQty = Number(job.completedQty || 0);
+      const remQty = Math.max(0, targetQty - doneQty);
+      const setupMins = (job.setupDone || doneQty > 0) ? 0 : Number(job.setup || 0);
+      const totalMins = remQty > 0 ? Math.max(1, Math.round(setupMins + remQty * Number(job.cycle || 0))) : 0;
+      if (totalMins <= 0) return;
+
+      let remaining = totalMins, startPx = null, endPx = null, startLabel = '', endLabel = '';
+      while (remaining > 0 && dayIdx < dates.length) {
+        const cap = dates[dayIdx].hours * 60;
+        if (cap <= 0 || minsUsedToday >= cap) { dayIdx++; minsUsedToday = 0; continue; }
+        const avail = cap - minsUsedToday;
+        const take = Math.min(remaining, avail);
+        const sPx = dayStarts[dayIdx] + (minsUsedToday / 60) * pxPerHour;
+        const ePx = dayStarts[dayIdx] + ((minsUsedToday + take) / 60) * pxPerHour;
+        if (startPx === null) { startPx = sPx; startLabel = formatClock(dates[dayIdx].date, dates[dayIdx].start, minsUsedToday); }
+        endPx = ePx; minsUsedToday += take; remaining -= take;
+        endLabel = formatClock(dates[dayIdx].date, dates[dayIdx].start, minsUsedToday);
+        if (minsUsedToday >= cap) { dayIdx++; minsUsedToday = 0; }
+      }
+      if (startPx !== null && endPx !== null) {
+        const w = Math.max(28, endPx - startPx - 2);
+        const finishTxt = remaining > 0 ? `${endLabel} (+)` : endLabel;
+        lastFinish = finishTxt;
+        maxEndPx = Math.max(maxEndPx, startPx + 1 + w);
+        const imgTag = (part && part.image) ? `<img src="${part.image}" alt="">` : '';
+        barsHtml += `<div class="gantt-bar ${m.type}" style="left:${startPx + 1}px;width:${w}px;" draggable="true"
+          ondragstart="onJobDragStart(event, '${job.id}')" ondragover="onJobDragOver(event)" ondragleave="onJobDragLeave(event)" ondrop="onJobDrop(event, '${job.id}')"
+          onmouseenter="showJobPopup(event, '${job.id}', '${startLabel}', '${finishTxt}')" onmousemove="moveHoverPopup(event)" onmouseleave="hideHoverPopup()"
+          onclick="onGanttBarClick('${job.id}', '${startLabel}', '${finishTxt}')">
+          ${imgTag}
+          <div class="bar-meta">${part?.partNo || '?'} (${job.sideCode})<span>PO:${getPartPoQty(part)} • Req ${targetQty} • ${remQty}pc → ${finishTxt}</span></div>
+        </div>`;
+      }
+    });
+
+    const plusLeft = Math.min(Math.max(8, maxEndPx + 8), Math.max(8, totalW - 38));
+    barsHtml += `<button type="button" class="gantt-row-add-btn" style="left:${plusLeft}px;" title="Add job after last job on ${m.name}" onclick="openRowAddPopover(event, '${m.id}')">+</button>`;
+
+    let cells = '';
+    dates.forEach((d, i) => { cells += `<div class="day-cell ${d.hours === 0 ? 'off' : ''}" style="width:${dayWidths[i]}px;min-width:${dayWidths[i]}px;"></div>`; });
+    html += `<div class="gantt-row" ondragover="onRowDragOver(event)" ondragleave="onRowDragLeave(event)" ondrop="onMachineRowDrop(event, '${m.id}')">
+      <div class="machine-col"><span class="machine-name">${m.name}</span><span class="machine-type ${m.type === 'lathe' ? 'type-lathe' : 'type-mill'}">${m.type.toUpperCase()}</span><span class="machine-finish">Finish: <b>${lastFinish}</b></span></div>
+      <div class="gantt-track" style="width:${totalW}px;min-width:${totalW}px;">${cells}${barsHtml}</div>
+    </div>`;
+  });
+  html += `</div>`;
+  wrapper.innerHTML = html;
+}
+
+function renderDays() {
+  const grid = document.getElementById('daysGrid');
+  if (!grid) return;
+  grid.innerHTML = getDatesList().map(d => `
+    <div class="day-card ${d.hours === 0 ? 'off' : ''}">
+      <div class="day-card-top"><span>${d.date} (${d.dayName})</span><span class="badge">${d.hours === 0 ? 'OFF' : 'WORK'}</span></div>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <label>Hours: <input type="number" step="0.5" min="0" max="24" value="${d.hours}" onchange="setDayHours('${d.date}', this.value)"></label>
+        <label>Start: <input type="time" value="${d.start}" onchange="setDayStart('${d.date}', this.value)"></label>
+      </div>
+    </div>`).join('');
+}
+function setDayHours(date, val) { db.dailyHours[date] = { ...(db.dailyHours[date] || { start: '08:00' }), hours: Math.max(0, Math.min(24, Number(val) || 0)) }; saveDB(); renderAll(); }
+function setDayStart(date, val) { db.dailyHours[date] = { ...(db.dailyHours[date] || { hours: 8 }), start: val || '08:00' }; saveDB(); renderAll(); }
+function applyBulkHours(h) { getDatesList().forEach(d => setDayHours(d.date, h)); showToast(`Set all visible days to ${h}h.`); }
+function skipSundays() { getDatesList().forEach(d => { if (d.dayName === 'Sun') setDayHours(d.date, 0); }); showToast('Sundays set to 0h.'); }
+
+function renderLoadTable() {
+  const sel = document.getElementById('loadMachineFilter');
+  const tbody = document.getElementById('loadBody');
+  if (!sel || !tbody) return;
+  const currentFilter = sel.value || 'ALL';
+  sel.innerHTML = '<option value="ALL">All Machines</option>';
+  getMachines().forEach(m => sel.add(new Option(m.name, m.id)));
+  sel.value = currentFilter;
+  const dates = getDatesList();
+  let rows = '';
+  getMachines().filter(m => currentFilter === 'ALL' || m.id === currentFilter).forEach(m => {
+    const jobs = db.assignments.filter(a => a.machineId === m.id).sort((a, b) => a.order - b.order);
+    let dayIdx = 0, minsUsedToday = 0;
+    jobs.forEach((j, idx) => {
+      const part = db.parts.find(p => p.id === j.partId);
+      const targetQty = getPartScheduleQty(part, j.qty);
+      const doneQty = Number(j.completedQty || 0);
+      const remQty = Math.max(0, targetQty - doneQty);
+      const setupMins = (j.setupDone || doneQty > 0) ? 0 : Number(j.setup || 0);
+      const totalMins = remQty > 0 ? Math.max(1, Math.round(setupMins + remQty * Number(j.cycle || 0))) : 0;
+      let rem = totalMins, finishTxt = 'Done';
+      if (totalMins > 0) {
+        finishTxt = 'Beyond range';
+        while (rem > 0 && dayIdx < dates.length) {
+          const cap = dates[dayIdx].hours * 60;
+          if (cap <= 0 || minsUsedToday >= cap) { dayIdx++; minsUsedToday = 0; continue; }
+          const take = Math.min(rem, cap - minsUsedToday);
+          minsUsedToday += take; rem -= take;
+          finishTxt = formatClock(dates[dayIdx].date, dates[dayIdx].start, minsUsedToday);
+          if (minsUsedToday >= cap) { dayIdx++; minsUsedToday = 0; }
+        }
+        if (rem > 0) finishTxt += ' (+)';
+      }
+      rows += `<tr class="draggable-row" draggable="true" ondragstart="onJobDragStart(event, '${j.id}')" ondragover="onJobDragOver(event)" ondragleave="onJobDragLeave(event)" ondrop="onJobDrop(event, '${j.id}')">
+        <td><b>${m.name}</b></td><td>#${idx + 1}</td><td>${part?.partNo || '?'}</td><td>${j.sideLabel}</td>
+        <td>PO:${getPartPoQty(part)} / Req:<b>${targetQty}</b> (Done:${doneQty})</td>
+        <td>${setupMins}m + ${remQty}×${j.cycle}m = <b>${totalMins}m</b></td><td>${finishTxt}</td>
+        <td style="white-space:nowrap;">
+          <button class="btn-sm btn-primary" onclick="openFinishModal('${j.id}')">✓ Finish</button>
+          <button class="btn-sm" onclick="moveJob('${j.id}', -1)" ${idx === 0 ? 'disabled' : ''}>↑</button>
+          <button class="btn-sm" onclick="moveJob('${j.id}', 1)" ${idx === jobs.length - 1 ? 'disabled' : ''}>↓</button>
+          <button class="btn-sm btn-danger" onclick="confirmRemoveAssignment('${j.id}', '${part?.partNo || ''}', '${j.sideCode}')">Remove</button>
+        </td>
+      </tr>`;
+    });
+  });
+  tbody.innerHTML = rows || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:16px;">No jobs assigned to machines yet.</td></tr>`;
+}
+
+function clearAllAssignments() { showConfirm('Clear Queue', 'Remove all jobs from all machines?', () => { db.assignments = []; saveDB(); renderAll(); }); }
+function confirmRemoveAssignment(id, partNo, sideCode) { showConfirm('Remove Job', `Remove ${partNo} (${sideCode})?`, () => { db.assignments = db.assignments.filter(a => a.id !== id); saveDB(); renderAll(); }); }
+function moveJob(id, dir) {
+  const j = db.assignments.find(a => a.id === id);
+  if (!j) return;
+  const list = db.assignments.filter(a => a.machineId === j.machineId).sort((a, b) => a.order - b.order);
+  const idx = list.findIndex(a => a.id === id);
+  const swap = idx + dir;
+  if (swap < 0 || swap >= list.length) return;
+  [list[idx], list[swap]] = [list[swap], list[idx]];
+  list.forEach((item, i) => item.order = i + 1);
+  saveDB(); renderAll();
+}
+
+function autoLoadAll(shouldSave = true) {
+  const machines = getMachines();
+  const latheMachines = machines.filter(m => m.type === 'lathe');
+  const millMachines = machines.filter(m => m.type === 'mill');
+  if (!db.assignments) db.assignments = [];
+  const counts = {};
+  machines.forEach(m => { counts[m.id] = db.assignments.filter(a => a.machineId === m.id).length; });
+  const pickLeastLoaded = pool => (!pool || !pool.length) ? null : pool.sort((a, b) => (counts[a.id] || 0) - (counts[b.id] || 0))[0];
+  let added = 0;
+  db.parts.forEach((p, pIdx) => {
+    if (isPartCompleted(p)) return;
+    const qty = getPartScheduleQty(p, p.poQty);
+    (p.latheSides || []).forEach((s, sIdx) => {
+      if (db.assignments.some(a => a.partId === p.id && a.sideCode === s.side)) return;
+      const target = pickLeastLoaded(latheMachines) || pickLeastLoaded(millMachines);
+      if (!target) return;
+      counts[target.id] = (counts[target.id] || 0) + 1;
+      db.assignments.push({ id: `a_${p.id}_${s.side}_${pIdx}_${sIdx}`, partId: p.id, machineId: target.id, sideCode: s.side, sideLabel: s.label, type: 'lathe', qty, setup: Number(s.setup || 0), cycle: Number(s.cycle || 0), completedQty: 0, setupDone: false, order: counts[target.id] });
+      added++;
+    });
+    (p.millSides || []).forEach((s, sIdx) => {
+      if (db.assignments.some(a => a.partId === p.id && a.sideCode === s.side)) return;
+      const target = pickLeastLoaded(millMachines) || pickLeastLoaded(latheMachines);
+      if (!target) return;
+      counts[target.id] = (counts[target.id] || 0) + 1;
+      db.assignments.push({ id: `a_${p.id}_${s.side}_${pIdx}_${sIdx}`, partId: p.id, machineId: target.id, sideCode: s.side, sideLabel: s.label, type: 'mill', qty, setup: Number(s.setup || 0), cycle: Number(s.cycle || 0), completedQty: 0, setupDone: false, order: counts[target.id] });
+      added++;
+    });
+  });
+  if (shouldSave) { saveDB(); renderAll(); showToast(added > 0 ? `Auto-loaded ${added} operation(s).` : 'All operations already assigned.'); }
+}
+
+let finishingJobId = null;
+function openFinishModal(jobId) {
+  hideHoverPopup();
+  closeMobileSheet();
+  const j = db.assignments.find(a => a.id === jobId);
+  if (!j) return;
+  finishingJobId = jobId;
+  const part = db.parts.find(p => p.id === j.partId);
+  const machine = getMachines().find(m => m.id === j.machineId);
+  const poQty = getPartPoQty(part);
+  const targetQty = getPartScheduleQty(part, j.qty);
+  const doneQty = Number(j.completedQty || 0);
+  const remQty = Math.max(0, targetQty - doneQty);
+  document.getElementById('finishTitle').textContent = `Finish / Update Job — ${part?.partNo || '?'} (${j.sideCode})`;
+  document.getElementById('finishInfo').innerHTML = `<div><b>Machine:</b> ${machine ? machine.name : j.machineId} • <b>Side:</b> ${j.sideLabel}</div><div><b>PO Qty:</b> ${poQty} pcs • <b>Req Qty:</b> <b>${targetQty} pcs</b> • <b>Completed:</b> ${doneQty} pcs • <b>Balance:</b> ${remQty} pcs</div>`;
+  document.getElementById('finishQtyInput').value = remQty > 0 ? remQty : 0;
+  document.getElementById('finishReqQtyInput').value = targetQty;
+  document.getElementById('finishSetupDone').checked = Boolean(j.setupDone || doneQty > 0);
+  const sideSel = document.getElementById('finishSideSelect');
+  sideSel.innerHTML = '';
+  const partSides = [...(part?.latheSides || []), ...(part?.millSides || [])];
+  (partSides.length ? partSides : [{ side: j.sideCode || 'L1', label: j.sideLabel || 'Side', setup: j.setup || 0, cycle: j.cycle || 0 }]).forEach(s => sideSel.add(new Option(`${s.side} — ${s.label} (${s.setup}m + ${s.cycle}m/pc)`, s.side)));
+  sideSel.value = j.sideCode;
+  document.getElementById('finishDeleteBtn').onclick = () => { closeModal('finishModal'); confirmRemoveAssignment(j.id, part?.partNo || '', j.sideCode); };
+  document.getElementById('finishModal').classList.add('open');
+}
+
+function submitFinishJob() {
+  const j = db.assignments.find(a => a.id === finishingJobId);
+  if (!j) return closeModal('finishModal');
+  const nextSideCode = document.getElementById('finishSideSelect').value || j.sideCode;
+  if (db.assignments.some(a => a.id !== j.id && a.partId === j.partId && a.sideCode === nextSideCode)) return showToast(`Error: ${nextSideCode} already assigned!`, true);
+  const addQty = Math.max(0, parseInt(document.getElementById('finishQtyInput').value, 10) || 0);
+  const nextReqQty = Math.max(0, parseInt(document.getElementById('finishReqQtyInput').value, 10) || 0);
+  const setupDone = document.getElementById('finishSetupDone').checked;
+  const now = new Date();
+  const p = db.parts.find(x => x.id === j.partId);
+  const sideObj = p ? [...(p.latheSides || []), ...(p.millSides || [])].find(s => s.side === nextSideCode) : null;
+  if (nextSideCode !== j.sideCode) { j.sideCode = nextSideCode; j.type = nextSideCode.startsWith('M') ? 'mill' : 'lathe'; if (sideObj) { j.sideLabel = sideObj.label; j.setup = sideObj.setup; j.cycle = sideObj.cycle; } }
+  j.completedQty = Number(j.completedQty || 0) + addQty;
+  if (setupDone || addQty > 0) j.setupDone = true;
+  if (p) { p.reqQty = nextReqQty; if (!p.history) p.history = []; if (addQty > 0) p.history.push({ jobId: j.id, side: j.sideCode, qty: addQty, date: now.toISOString().slice(0, 10), time: now.toTimeString().slice(0, 5) }); }
+  closeModal('finishModal'); saveDB(); renderAll();
+}
+
+function updateJobOnly() {
+  const j = db.assignments.find(a => a.id === finishingJobId);
+  if (!j) return closeModal('finishModal');
+  const nextSideCode = document.getElementById('finishSideSelect').value || j.sideCode;
+  if (db.assignments.some(a => a.id !== j.id && a.partId === j.partId && a.sideCode === nextSideCode)) return showToast(`Error: ${nextSideCode} already assigned!`, true);
+  const nextReqQty = Math.max(0, parseInt(document.getElementById('finishReqQtyInput').value, 10) || 0);
+  const p = db.parts.find(x => x.id === j.partId);
+  const sideObj = p ? [...(p.latheSides || []), ...(p.millSides || [])].find(s => s.side === nextSideCode) : null;
+  if (nextSideCode !== j.sideCode) { j.sideCode = nextSideCode; j.type = nextSideCode.startsWith('M') ? 'mill' : 'lathe'; if (sideObj) { j.sideLabel = sideObj.label; j.setup = sideObj.setup; j.cycle = sideObj.cycle; } }
+  j.setupDone = document.getElementById('finishSetupDone').checked;
+  j.qty = nextReqQty;
+  if (p) p.reqQty = nextReqQty;
+  closeModal('finishModal'); saveDB(); renderAll();
+}
+
+function confirmDeletePart(id, partNo) { showConfirm('Delete Part', `Delete ${partNo}?`, () => { db.parts = db.parts.filter(p => p.id !== id); db.assignments = db.assignments.filter(a => a.partId !== id); saveDB(); renderAll(); }); }
+
+let editingPartId = null, editSidesDraft = [], pendingNewPartImage = '';
+function openAddPartModal() { editingPartId = null; editSidesDraft = []; pendingNewPartImage = ''; document.getElementById('partModalTitle').textContent = 'Add New Part'; document.getElementById('newPartNo').value = ''; document.getElementById('newPoQty').value = 10; document.getElementById('newReqQty').value = 10; document.getElementById('newDeliveryDate').value = db.startDate || '2026-12-30'; document.getElementById('newDesc').value = ''; document.getElementById('newLS1').value = 0; document.getElementById('newLC1').value = 0; document.getElementById('newMS1').value = 0; document.getElementById('newMC1').value = 0; document.getElementById('editExtraSidesBox').style.display = 'none'; document.getElementById('editCompletedWrap').style.display = 'none'; document.getElementById('newPartPreview').style.display = 'none'; document.getElementById('newPartImgStatus').textContent = 'No image selected'; document.getElementById('partModal').classList.add('open'); }
+function openEditPartModal(partId) {
+  const p = db.parts.find(x => x.id === partId); if (!p) return;
+  editingPartId = partId; pendingNewPartImage = p.image || '';
+  document.getElementById('partModalTitle').textContent = `Edit Part — ${p.partNo}`;
+  document.getElementById('newPartNo').value = p.partNo; document.getElementById('newPoQty').value = getPartPoQty(p); document.getElementById('newReqQty').value = p.reqQty || 0; document.getElementById('newDeliveryDate').value = p.deliveryDate || ''; document.getElementById('newDesc').value = p.description || '';
+  editSidesDraft = [...(p.latheSides || []).map(s => ({ kind: 'lathe', ...s })), ...(p.millSides || []).map(s => ({ kind: 'mill', ...s }))];
+  document.getElementById('editExtraSidesBox').style.display = 'flex'; renderEditSidesDraft();
+  const prev = document.getElementById('newPartPreview');
+  if (p.image) { prev.src = p.image; prev.style.display = 'block'; document.getElementById('newPartImgStatus').textContent = 'Image attached'; } else { prev.style.display = 'none'; document.getElementById('newPartImgStatus').textContent = 'No image selected'; }
+  document.getElementById('editCompletedWrap').style.display = 'flex';
+  document.getElementById('editMarkCompleted').checked = Boolean(p.forceCompleted);
+  document.getElementById('partModal').classList.add('open');
+}
+function addSideRow(kind) { const c = editSidesDraft.filter(s => s.kind === kind).length + 1; editSidesDraft.push({ kind, side: (kind === 'lathe' ? 'L' : 'M') + c, label: (kind === 'lathe' ? 'Lathe Side ' : 'Milling Side ') + c, setup: 30, cycle: 5 }); renderEditSidesDraft(); }
+function renderEditSidesDraft() {
+  document.getElementById('editSidesList').innerHTML = editSidesDraft.map((s, i) => `<div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;"><span class="badge ${s.kind === 'mill' ? 'badge-mill' : 'badge-lathe'}">${s.kind.toUpperCase()}</span><input type="text" value="${s.side}" style="width:56px;" onchange="editSidesDraft[${i}].side=this.value.trim().toUpperCase()"><input type="text" value="${s.label}" style="width:130px;" onchange="editSidesDraft[${i}].label=this.value"><input type="number" min="0" value="${s.setup}" style="width:60px;" onchange="editSidesDraft[${i}].setup=Math.max(0,parseFloat(this.value)||0)"><input type="number" min="0" step="0.5" value="${s.cycle}" style="width:60px;" onchange="editSidesDraft[${i}].cycle=Math.max(0,parseFloat(this.value)||0)"><button type="button" class="btn-sm btn-danger" onclick="editSidesDraft.splice(${i},1);renderEditSidesDraft();">✕</button></div>`).join('');
+}
+function savePartModal() {
+  const partNo = (document.getElementById('newPartNo').value || '').trim(); if (!partNo) return showToast('Enter Part No.', true);
+  const poQty = Math.max(1, parseInt(document.getElementById('newPoQty').value, 10) || 1);
+  const reqQty = Math.max(0, parseInt(document.getElementById('newReqQty').value, 10) || 0);
+  const deliveryDate = document.getElementById('newDeliveryDate').value || '';
+  const description = (document.getElementById('newDesc').value || '').trim();
+  const lS = Math.max(0, parseFloat(document.getElementById('newLS1').value) || 0), lC = Math.max(0, parseFloat(document.getElementById('newLC1').value) || 0);
+  const mS = Math.max(0, parseFloat(document.getElementById('newMS1').value) || 0), mC = Math.max(0, parseFloat(document.getElementById('newMC1').value) || 0);
+  const forceCompleted = Boolean(document.getElementById('editMarkCompleted')?.checked);
+  let latheSides = [], millSides = [];
+  if (editingPartId && editSidesDraft.length > 0) {
+    latheSides = editSidesDraft.filter(s => s.kind === 'lathe').map(({ side, label, setup, cycle }) => ({ side, label, setup, cycle }));
+    millSides = editSidesDraft.filter(s => s.kind === 'mill').map(({ side, label, setup, cycle }) => ({ side, label, setup, cycle }));
+  } else {
+    if (lS > 0 || lC > 0) latheSides.push({ side: 'L1', label: 'Lathe Side 1', setup: lS, cycle: lC });
+    if (mS > 0 || mC > 0) millSides.push({ side: 'M1', label: 'Milling Side 1', setup: mS, cycle: mC });
+  }
+  if (editingPartId) {
+    const p = db.parts.find(x => x.id === editingPartId); if (!p) return;
+    Object.assign(p, { partNo, poQty, reqQty, deliveryDate, description, latheSides, millSides, image: pendingNewPartImage || p.image || '', forceCompleted });
+  } else {
+    db.parts.push({ id: 'p_' + Date.now(), partNo, description, poQty, reqQty, deliveryDate, image: pendingNewPartImage || '', history: [], latheSides, millSides, forceCompleted: false });
+  }
+  closeModal('partModal'); saveDB(); renderAll();
+}
+
+const canvas = document.getElementById('cropCanvas'), ctx = canvas.getContext('2d');
+let cropImg = null, cropRect = null, isDragging = false, startX = 0, startY = 0, cropPartId = null, cropIsNewPart = false;
+function openCropModal(partId) { cropIsNewPart = false; cropPartId = partId; const p = db.parts.find(x => x.id === partId); document.getElementById('cropTitle').textContent = `Crop Image — ${p?.partNo || ''}`; resetCropper(p?.image || ''); document.getElementById('cropModal').classList.add('open'); }
+function openCropForPartModal() { cropIsNewPart = true; cropPartId = null; document.getElementById('cropTitle').textContent = 'Crop New Part Image'; resetCropper(pendingNewPartImage || ''); document.getElementById('cropModal').classList.add('open'); }
+function resetCropper(existingDataUrl) { cropRect = null; document.getElementById('cropFileInput').value = ''; if (existingDataUrl) { const img = new Image(); img.onload = () => setCropImage(img); img.src = existingDataUrl; } else { cropImg = null; canvas.width = 480; canvas.height = 300; ctx.clearRect(0, 0, canvas.width, canvas.height); } }
+function setCropImage(img) { cropImg = img; const scale = Math.min(1, 640 / img.width, 380 / img.height); canvas.width = Math.max(120, Math.round(img.width * scale)); canvas.height = Math.max(120, Math.round(img.height * scale)); const side = Math.round(Math.min(canvas.width, canvas.height) * 0.75); cropRect = { x: Math.round((canvas.width - side) / 2), y: Math.round((canvas.height - side) / 2), w: side, h: side }; drawCrop(); }
+function loadCropImage(ev) { const f = ev.target.files?.[0]; if (!f) return; const r = new FileReader(); r.onload = e => { const img = new Image(); img.onload = () => setCropImage(img); img.src = e.target.result; }; r.readAsDataURL(f); }
+function drawCrop() { if (!cropImg) return; ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.drawImage(cropImg, 0, 0, canvas.width, canvas.height); if (cropRect) { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.clearRect(cropRect.x, cropRect.y, cropRect.w, cropRect.h); ctx.drawImage(cropImg, (cropRect.x/canvas.width)*cropImg.width, (cropRect.y/canvas.height)*cropImg.height, (cropRect.w/canvas.width)*cropImg.width, (cropRect.h/canvas.height)*cropImg.height, cropRect.x, cropRect.y, cropRect.w, cropRect.h); ctx.strokeStyle = '#38bdf8'; ctx.lineWidth = 2; ctx.strokeRect(cropRect.x, cropRect.y, cropRect.w, cropRect.h); } }
+canvas.addEventListener('mousedown', e => { if (!cropImg) return; const r = canvas.getBoundingClientRect(); startX = (e.clientX - r.left) * (canvas.width / r.width); startY = (e.clientY - r.top) * (canvas.height / r.height); isDragging = true; });
+canvas.addEventListener('mousemove', e => { if (!isDragging || !cropImg) return; const r = canvas.getBoundingClientRect(); const cx = (e.clientX - r.left) * (canvas.width / r.width), cy = (e.clientY - r.top) * (canvas.height / r.height); cropRect = { x: Math.min(startX, cx), y: Math.min(startY, cy), w: Math.abs(cx - startX), h: Math.abs(cy - startY) }; drawCrop(); });
+window.addEventListener('mouseup', () => { isDragging = false; });
+function saveCroppedImage() {
+  if (!cropImg || !cropRect || cropRect.w < 10 || cropRect.h < 10) return showToast('Select crop area first.', true);
+  const out = document.createElement('canvas'); out.width = 160; out.height = 160;
+  out.getContext('2d').drawImage(cropImg, (cropRect.x/canvas.width)*cropImg.width, (cropRect.y/canvas.height)*cropImg.height, (cropRect.w/canvas.width)*cropImg.width, (cropRect.h/canvas.height)*cropImg.height, 0, 0, 160, 160);
+  const dataUrl = out.toDataURL('image/jpeg', 0.78);
+  if (cropIsNewPart) { pendingNewPartImage = dataUrl; const prev = document.getElementById('newPartPreview'); prev.src = dataUrl; prev.style.display = 'block'; document.getElementById('newPartImgStatus').textContent = 'Image ready'; }
+  else { const p = db.parts.find(x => x.id === cropPartId); if (p) { p.image = dataUrl; saveDB(); renderAll(); } }
+  closeModal('cropModal');
+}
+
+let rowAddMachineId = null, rowAddSelectedPartId = null;
+function openRowAddPopover(ev, machineId) {
+  ev.stopPropagation(); hideHoverPopup();
+  const machine = getMachines().find(m => m.id === machineId); if (!machine) return;
+  rowAddMachineId = machineId; rowAddSelectedPartId = null;
+  document.getElementById('rowAddTitle').textContent = `+ Add Job to ${machine.name}`;
+  document.getElementById('rowAddSearch').value = '';
+  document.getElementById('rowAddThumb').style.display = 'none';
+  document.getElementById('rowAddQty').value = '';
+  const sideSel = document.getElementById('rowAddSide'); sideSel.innerHTML = '';
+  const pop = document.getElementById('rowAddPopover'); pop.classList.add('open'); filterRowAddDropdown();
+  const rect = ev.currentTarget.getBoundingClientRect(), popRect = pop.getBoundingClientRect();
+  let left = rect.right + 8, top = rect.top - 10;
+  if (left + popRect.width > window.innerWidth - 12) left = rect.left - popRect.width - 8;
+  pop.style.left = Math.max(12, left) + 'px'; pop.style.top = Math.max(12, Math.min(top, window.innerHeight - popRect.height - 12)) + 'px';
+}
+function closeRowAddPopover() { document.getElementById('rowAddPopover')?.classList.remove('open'); document.getElementById('rowAddDropdown')?.classList.remove('open'); }
+function filterRowAddDropdown() {
+  const q = (document.getElementById('rowAddSearch').value || '').trim().toLowerCase();
+  const matches = db.parts.filter(p => p.partNo.toLowerCase().includes(q) || (p.description || '').toLowerCase().includes(q)).slice(0, 18);
+  const dd = document.getElementById('rowAddDropdown');
+  dd.innerHTML = matches.length ? matches.map(p => `<div class="gantt-search-item" onclick="selectRowAddPart('${p.id}')">${p.image ? `<img class="gantt-search-thumb" src="${p.image}">` : `<div class="gantt-search-thumb">No Img</div>`}<div style="overflow:hidden;flex:1;"><div style="font-weight:700;">${p.partNo} <span style="font-size:10px;color:var(--accent);">PO:${getPartPoQty(p)} • Req:${p.reqQty || 0}</span></div><div style="font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${p.description || ''}</div></div></div>`).join('') : `<div style="padding:8px;color:var(--muted);font-size:11px;">No matching parts.</div>`;
+  dd.classList.add('open');
+}
+function selectRowAddPart(partId) {
+  const p = db.parts.find(x => x.id === partId); if (!p) return;
+  rowAddSelectedPartId = p.id;
+  document.getElementById('rowAddSearch').value = `${p.partNo} — ${p.description || ''}`;
+  document.getElementById('rowAddDropdown').classList.remove('open');
+  const thumb = document.getElementById('rowAddThumb'); if (p.image) { thumb.src = p.image; thumb.style.display = 'block'; } else thumb.style.display = 'none';
+  const sideSel = document.getElementById('rowAddSide'); sideSel.innerHTML = '';
+  const allSides = [...(p.latheSides || []).map(s => ({ ...s, kind: 'lathe' })), ...(p.millSides || []).map(s => ({ ...s, kind: 'mill' }))];
+  allSides.forEach(s => sideSel.add(new Option(`${s.side} (${s.setup}m+${s.cycle}m)`, s.side)));
+  const machine = getMachines().find(m => m.id === rowAddMachineId);
+  const pref = machine && allSides.find(s => s.kind === machine.type);
+  if (pref) sideSel.value = pref.side;
+  document.getElementById('rowAddQty').value = getPartScheduleQty(p, p.poQty);
+}
+function submitRowAddPopover() {
+  const p = db.parts.find(x => x.id === rowAddSelectedPartId); if (!p) return showToast('Select a part.', true);
+  const sideCode = document.getElementById('rowAddSide').value;
+  const sideObj = [...(p.latheSides || []), ...(p.millSides || [])].find(s => s.side === sideCode); if (!sideObj) return;
+  if (db.assignments.some(a => a.partId === p.id && a.sideCode === sideObj.side)) return showToast(`Error: ${p.partNo} ${sideObj.side} already queued!`, true);
+  const reqQty = Math.max(1, parseInt(document.getElementById('rowAddQty').value, 10) || getPartScheduleQty(p, p.poQty));
+  p.reqQty = reqQty;
+  db.assignments.push({ id: 'a_' + Date.now(), partId: p.id, machineId: rowAddMachineId, sideCode: sideObj.side, sideLabel: sideObj.label, type: sideObj.side.startsWith('M') ? 'mill' : 'lathe', qty: reqQty, setup: sideObj.setup, cycle: sideObj.cycle, completedQty: 0, setupDone: false, order: db.assignments.filter(a => a.machineId === rowAddMachineId).length + 1 });
+  closeRowAddPopover(); saveDB(); renderAll();
+}
+document.addEventListener('click', ev => { const pop = document.getElementById('rowAddPopover'); if (pop?.classList.contains('open') && !pop.contains(ev.target) && !ev.target.closest('.gantt-row-add-btn')) closeRowAddPopover(); });
+
+const popupEl = document.getElementById('hoverPopup');
+function isTouchDevice() { return window.matchMedia && window.matchMedia('(max-width: 768px)').matches; }
+function closeMobileSheet() { document.getElementById('mobileSheetBg')?.classList.remove('open'); }
+function onPartThumbTap(partId) {
+  if (!isTouchDevice()) return openCropModal(partId);
+  const p = db.parts.find(x => x.id === partId); if (!p) return;
+  const totalDone = (p.history || []).reduce((acc, h) => acc + Number(h.qty || 0), 0);
+  const poQty = getPartPoQty(p);
+  const sheet = document.getElementById('mobileSheet');
+  sheet.innerHTML = `
+    <div class="mobile-sheet-top">
+      ${p.image ? `<img class="mobile-sheet-img" src="${p.image}" alt="">` : `<div class="mobile-sheet-img" style="display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:11px;">No Img</div>`}
+      <div>
+        <div style="font-size:15px;font-weight:700;color:var(--accent);">${p.partNo}</div>
+        <div style="font-size:12px;color:var(--text);">${p.description || ''}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:3px;">PO: <b>${poQty}</b> • Req: <b>${p.reqQty || 0}</b> • Done: <b>${totalDone}</b></div>
+      </div>
+    </div>
+    <div class="mobile-sheet-actions">
+      <button onclick="closeMobileSheet()">Close</button>
+      <button onclick="closeMobileSheet();openCropModal('${p.id}')">📷 Crop Image</button>
+      <button class="btn-primary" onclick="closeMobileSheet();openAssignModal('${p.id}')">+ Load</button>
+    </div>`;
+  document.getElementById('mobileSheetBg').classList.add('open');
+}
+function onGanttBarClick(jobId, startLabel, finishLabel) {
+  if (!isTouchDevice()) return openFinishModal(jobId);
+  const j = db.assignments.find(a => a.id === jobId); if (!j) return;
+  const p = db.parts.find(x => x.id === j.partId);
+  const m = getMachines().find(x => x.id === j.machineId);
+  const targetQty = getPartScheduleQty(p, j.qty);
+  const doneQty = Number(j.completedQty || 0);
+  const remQty = Math.max(0, targetQty - doneQty);
+  const sheet = document.getElementById('mobileSheet');
+  sheet.innerHTML = `
+    <div class="mobile-sheet-top">
+      ${p?.image ? `<img class="mobile-sheet-img" src="${p.image}" alt="">` : `<div class="mobile-sheet-img" style="display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:11px;">No Img</div>`}
+      <div>
+        <div style="font-size:15px;font-weight:700;color:var(--accent);">${p?.partNo || '?'} (${j.sideCode})</div>
+        <div style="font-size:12px;color:var(--text);">${m?.name || j.machineId} • ${p?.description || ''}</div>
+        <div style="font-size:11px;color:var(--muted);margin-top:3px;">PO: <b>${getPartPoQty(p)}</b> • Req: <b>${targetQty}</b> • Bal: <b>${remQty}</b></div>
+        <div style="font-size:11px;color:var(--muted);">${startLabel} → ${finishLabel}</div>
+      </div>
+    </div>
+    <div class="mobile-sheet-actions">
+      <button onclick="closeMobileSheet()">Close</button>
+      <button class="btn-primary" onclick="openFinishModal('${j.id}')">✓ Finish / Update</button>
+    </div>`;
+  document.getElementById('mobileSheetBg').classList.add('open');
+}
+function showPartPopup(ev, partId) { const p = db.parts.find(x => x.id === partId); if (!p) return; popupEl.innerHTML = `${p.image ? `<img class="hover-popup-img" src="${p.image}">` : `<div class="hover-popup-placeholder">No Image</div>`}<div class="hover-popup-title">${p.partNo}</div><div class="hover-popup-desc">${p.description || ''}</div><div class="hover-popup-meta"><span>PO Qty</span><span>${getPartPoQty(p)}</span><span>Req</span><span>${p.reqQty || 0}</span></div>`; popupEl.classList.add('visible'); moveHoverPopup(ev); }
+function showJobPopup(ev, jobId, startLabel, finishLabel) { const j = db.assignments.find(a => a.id === jobId); if (!j) return; const p = db.parts.find(x => x.id === j.partId); const m = getMachines().find(x => x.id === j.machineId); popupEl.innerHTML = `${p?.image ? `<img class="hover-popup-img" src="${p.image}">` : `<div class="hover-popup-placeholder">No Image</div>`}<div class="hover-popup-title">${p?.partNo || '?'} (${j.sideCode})</div><div class="hover-popup-meta"><span>Machine</span><span>${m?.name || j.machineId}</span><span>PO / Req</span><span>${getPartPoQty(p)} / ${getPartScheduleQty(p, j.qty)}</span><span>Start</span><span>${startLabel}</span><span>Finish</span><span>${finishLabel}</span></div>`; popupEl.classList.add('visible'); moveHoverPopup(ev); }
+function moveHoverPopup(ev) { if (!popupEl.classList.contains('visible')) return; const r = popupEl.getBoundingClientRect(); let x = ev.clientX + 16, y = ev.clientY + 16; if (x + r.width > window.innerWidth - 10) x = ev.clientX - r.width - 16; if (y + r.height > window.innerHeight - 10) y = window.innerHeight - r.height - 10; popupEl.style.left = Math.max(8, x) + 'px'; popupEl.style.top = Math.max(8, y) + 'px'; }
+function hideHoverPopup() { popupEl.classList.remove('visible'); }
+
+let draggedJobId = null;
+function onJobDragStart(ev, jobId) { draggedJobId = jobId; ev.dataTransfer.setData('text/plain', jobId); ev.stopPropagation(); }
+function onJobDragOver(ev) { ev.preventDefault(); ev.stopPropagation(); ev.currentTarget.classList.add('drag-over'); }
+function onJobDragLeave(ev) { ev.currentTarget.classList.remove('drag-over'); }
+function onJobDrop(ev, targetJobId) {
+  ev.preventDefault(); ev.stopPropagation(); ev.currentTarget.classList.remove('drag-over');
+  const srcId = draggedJobId || ev.dataTransfer.getData('text/plain'); if (!srcId || srcId === targetJobId) return;
+  const srcJob = db.assignments.find(a => a.id === srcId), tgtJob = db.assignments.find(a => a.id === targetJobId); if (!srcJob || !tgtJob) return;
+  srcJob.machineId = tgtJob.machineId;
+  const list = db.assignments.filter(a => a.machineId === tgtJob.machineId && a.id !== srcId).sort((a, b) => a.order - b.order);
+  list.splice(list.findIndex(a => a.id === targetJobId), 0, srcJob);
+  list.forEach((item, i) => item.order = i + 1);
+  draggedJobId = null; saveDB(); renderAll();
+}
+function onRowDragOver(ev) { ev.preventDefault(); ev.currentTarget.classList.add('drag-over-row'); }
+function onRowDragLeave(ev) { ev.currentTarget.classList.remove('drag-over-row'); }
+function onMachineRowDrop(ev, targetMachineId) {
+  ev.preventDefault(); ev.currentTarget.classList.remove('drag-over-row');
+  const srcId = draggedJobId || ev.dataTransfer.getData('text/plain'); const srcJob = db.assignments.find(a => a.id === srcId); if (!srcJob) return;
+  srcJob.machineId = targetMachineId;
+  const list = db.assignments.filter(a => a.machineId === targetMachineId && a.id !== srcId).sort((a, b) => a.order - b.order);
+  list.push(srcJob); list.forEach((item, i) => item.order = i + 1);
+  draggedJobId = null; saveDB(); renderAll();
+}
+
+function openAddMachineModal() { document.getElementById('newMachineName').value = ''; document.getElementById('newMachineId').value = ''; document.getElementById('machineModal').classList.add('open'); }
+function saveNewMachine() { const name = document.getElementById('newMachineName').value.trim(), id = document.getElementById('newMachineId').value.trim().toUpperCase(), type = document.getElementById('newMachineType').value; if (!name || !id) return; const list = getMachines(); if (list.some(m => m.id === id)) return showToast('ID exists.', true); list.push({ id, name, type }); db.machines = list; closeModal('machineModal'); saveDB(); renderAll(); }
+
+let assigningPartId = null;
+function openAssignModal(partId) {
+  const p = db.parts.find(x => x.id === partId);
+  if (!p) return;
+  assigningPartId = partId;
+  document.getElementById('assignTitle').textContent = `Load to Machine — ${p.partNo}`;
+  const sideSel = document.getElementById('assignSide');
+  sideSel.innerHTML = '';
+  const allSides = [...(p.latheSides || []).map(s => ({ ...s, kind: 'lathe' })), ...(p.millSides || []).map(s => ({ ...s, kind: 'mill' }))];
+  allSides.forEach(s => sideSel.add(new Option(`${s.side} — ${s.label} (${s.setup}m + ${s.cycle}m/pc)`, s.side)));
+  const machSel = document.getElementById('assignMachine');
+  machSel.innerHTML = '';
+  getMachines().forEach(m => machSel.add(new Option(`${m.name} (${m.type.toUpperCase()})`, m.id)));
+  document.getElementById('assignQty').value = getPartScheduleQty(p, p.poQty);
+  document.getElementById('assignModal').classList.add('open');
+}
+function confirmAssign() {
+  const p = db.parts.find(x => x.id === assigningPartId);
+  if (!p) return closeModal('assignModal');
+  const sideCode = document.getElementById('assignSide').value;
+  const machineId = document.getElementById('assignMachine').value;
+  const qty = Math.max(1, parseInt(document.getElementById('assignQty').value, 10) || getPartScheduleQty(p, p.poQty));
+  const sideObj = [...(p.latheSides || []), ...(p.millSides || [])].find(s => s.side === sideCode);
+  if (!sideObj) return;
+  if (db.assignments.some(a => a.partId === p.id && a.sideCode === sideCode)) {
+    return showToast(`Error: ${p.partNo} ${sideCode} is already in the queue.`, true);
+  }
+  p.reqQty = qty;
+  db.assignments.push({
+    id: 'a_' + Date.now(),
+    partId: p.id,
+    machineId,
+    sideCode: sideObj.side,
+    sideLabel: sideObj.label,
+    type: sideObj.side.startsWith('M') ? 'mill' : 'lathe',
+    qty,
+    setup: sideObj.setup,
+    cycle: sideObj.cycle,
+    completedQty: 0,
+    setupDone: false,
+    order: db.assignments.filter(a => a.machineId === machineId).length + 1
+  });
+  closeModal('assignModal');
+  saveDB();
+  renderAll();
+  showToast(`Loaded ${p.partNo} (${sideCode}) to Gantt.`);
+}
+function exportJSON() { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(db, null, 2)], { type: 'application/json' })); a.download = 'machine_plan_db.json'; a.click(); }
+function importJSON(ev) { const f = ev.target.files[0]; if (!f) return; const r = new FileReader(); r.onload = e => { try { db = JSON.parse(e.target.result); saveDB(); renderAll(); showToast('Imported JSON.'); } catch { showToast('Invalid JSON.', true); } }; r.readAsText(f); ev.target.value = ''; }
+
+let pendingImportConflicts = [];
+function parseCSVLine(line) { const out = []; let cur = '', inQ = false; for (let i = 0; i < line.length; i++) { const ch = line[i]; if (ch === '"') { if (inQ && line[i+1] === '"') { cur += '"'; i++; } else inQ = !inQ; } else if (ch === ',' && !inQ) { out.push(cur.trim()); cur = ''; } else cur += ch; } out.push(cur.trim()); return out; }
+function importExcelCSV(ev) {
+  const f = ev.target.files?.[0]; if (!f) return; const r = new FileReader();
+  r.onload = e => {
+    const lines = String(e.target.result || '').split(/\r?\n/).filter(l => l.trim()); if (lines.length < 2) return;
+    const h = parseCSVLine(lines[0]).map(x => x.toLowerCase());
+    const idxPart = h.findIndex(x => x.includes('part')); if (idxPart === -1) return;
+    const conflicts = [];
+    for (let i = 1; i < lines.length; i++) {
+      const c = parseCSVLine(lines[i]), partNo = (c[idxPart] || '').trim(); if (!partNo) continue;
+      const incoming = { partNo, description: c[1] || '', poQty: Math.max(1, parseInt(c[2], 10) || 10), reqQty: Math.max(0, parseInt(c[3], 10) || 10), deliveryDate: db.startDate, image: '', history: [], latheSides: [], millSides: [] };
+      const ex = db.parts.find(p => p.partNo.toLowerCase() === partNo.toLowerCase());
+      if (ex) conflicts.push({ existing: ex, incoming, mode: isPartCompleted(ex) ? 'repeat' : 'merge' });
+      else db.parts.push({ id: 'p_' + Date.now() + '_' + i, ...incoming });
+    }
+    if (conflicts.length) { pendingImportConflicts = conflicts; renderImportConflictModal(); document.getElementById('importConflictModal').classList.add('open'); }
+    else { saveDB(); renderAll(); }
+  }; r.readAsText(f); ev.target.value = '';
+}
+function setAllConflictModes(mode) { pendingImportConflicts.forEach(c => c.mode = mode); renderImportConflictModal(); }
+function renderImportConflictModal() { document.getElementById('importConflictList').innerHTML = pendingImportConflicts.map((c, i) => `<div style="border:1px solid var(--border);padding:8px;border-radius:6px;display:flex;justify-content:space-between;align-items:center;"><b>${c.incoming.partNo}</b><select onchange="pendingImportConflicts[${i}].mode=this.value"><option value="repeat" ${c.mode==='repeat'?'selected':''}>Repeat (+PO)</option><option value="merge" ${c.mode==='merge'?'selected':''}>Merge</option><option value="skip" ${c.mode==='skip'?'selected':''}>Skip</option></select></div>`).join(''); }
+function applyExcelImportConflicts() { pendingImportConflicts.forEach(c => { if (c.mode === 'repeat') { c.existing.poQty = getPartPoQty(c.existing) + c.incoming.poQty; c.existing.forceCompleted = false; } }); pendingImportConflicts = []; closeModal('importConflictModal'); saveDB(); renderAll(); }
+
+function renderAll() { renderGantt(); renderParts(); renderDays(); renderLoadTable(); }
+function updateLiveClock() {
+  const now = new Date();
+  document.getElementById('liveClockTime').textContent = now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  document.getElementById('liveClockDate').textContent = now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+window.onload = function() {
+  loadDB();
+  loadCloudConfig();
+  renderAll();
+  updateLiveClock();
+  setInterval(updateLiveClock, 1000);
+  if (cloudCfg.url) pullCloudDB(true);
+};
+</script>
+</body>
+</html>
